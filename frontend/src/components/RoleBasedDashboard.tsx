@@ -20,6 +20,7 @@ interface RoleBasedDashboardProps {
   onCreateCase: () => void;
   onExportReports?: () => void;
   onManageUsers?: () => void;
+  refreshTrigger?: number; // ADD THIS LINE
 }
 
 interface AnalyticsData {
@@ -84,7 +85,8 @@ const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({
   onViewMyProfiles,
   onCreateCase,
   onExportReports,
-  onManageUsers
+  onManageUsers,
+  refreshTrigger = 0 // ADD THIS LINE WITH DEFAULT
 }) => {
   const [userStats, setUserStats] = useState({
     assignedCases: 0,
@@ -137,11 +139,7 @@ const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({
     
     const roleMap: { [key: string]: string } = {
       'INVESTIGATOR': 'INVESTIGATOR',
-      'FORENSIC_EXPERT': 'FORENSIC_EXPERT',
-      'FORENSIC': 'FORENSIC_EXPERT',
-      'FORENSIC EXPERT': 'FORENSIC_EXPERT',
       'ANALYST': 'ANALYST',
-      'SUPERVISOR': 'SUPERVISOR',
       'ADMIN': 'ADMIN',
       'ADMINISTRATOR': 'ADMIN'
     };
@@ -158,10 +156,8 @@ const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({
 
   const getDashboardSubtitle = () => {
     const roleDisplayNames: { [key: string]: string } = {
-      'INVESTIGATOR': 'Investigator Dashboard • Case Management & Investigation',
-      'FORENSIC_EXPERT': 'Forensic Expert Dashboard • Evidence Analysis & Forensics',
+      'INVESTIGATOR': 'Investigator Dashboard • Case Management & Evidence Collection',
       'ANALYST': 'Analyst Dashboard • Criminal Profiling & AI Analysis',
-      'SUPERVISOR': 'Supervisor Dashboard • Team Oversight & Review',
       'ADMIN': 'Admin Dashboard • System Administration & Analytics',
     };
     
@@ -171,9 +167,7 @@ const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({
   const getRoleDisplayName = () => {
     const displayNames: { [key: string]: string } = {
       'INVESTIGATOR': 'Investigator',
-      'FORENSIC_EXPERT': 'Forensic Expert',
       'ANALYST': 'Analyst',
-      'SUPERVISOR': 'Supervisor',
       'ADMIN': 'Admin',
     };
     
@@ -188,6 +182,13 @@ const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({
       loadUsers();
     }
   };
+
+  // Add this useEffect hook with your other useEffects (around line 130):
+  useEffect(() => {
+    if (activeTab === 'dashboard') {
+      loadDashboardData();
+    }
+  }, [refreshTrigger, timeRange, activeTab]); // ADD THIS DEPENDENCY
 
   // User Management Functions
   const loadUsers = async () => {
@@ -237,13 +238,14 @@ const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({
   const updateUserRole = async (userId: number, newRole: string) => {
     try {
       const { usersAPI } = await import('../services/api');
-      await usersAPI.update(userId, { role: newRole });
+      // Properly type the role parameter
+      await usersAPI.update(userId, { role: newRole as 'INVESTIGATOR' | 'ANALYST' | 'ADMIN' });
       
       // Update local state
       setUserManagement(prev => ({
         ...prev,
         users: prev.users.map(user => 
-          user.id === userId ? { ...user, role: newRole, groups: [newRole] } : user
+          user.id === userId ? { ...user, role: newRole as 'INVESTIGATOR' | 'ANALYST' | 'ADMIN', groups: [newRole] } : user
         )
       }));
       
@@ -297,10 +299,8 @@ const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({
   useEffect(() => {
     if (activeTab === 'users') {
       loadUsers();
-    } else {
-      loadDashboardData();
     }
-  }, [timeRange, activeTab]);
+  }, [activeTab]);
 
   useEffect(() => {
     filterUsers();
@@ -396,8 +396,8 @@ const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({
         completionRate: calculateCompletionRate(assignmentsArray)
       });
 
-      // Load role-specific data
-      if (userRole === 'FORENSIC_EXPERT') {
+      // Load role-specific data - INVESTIGATOR now handles evidence
+      if (userRole === 'INVESTIGATOR') {
         try {
           const api = await import('../services/api');
           const evidenceResponse = await api.default.get('/evidence/');
@@ -455,26 +455,19 @@ const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({
     switch (role) {
       case 'INVESTIGATOR':
         pendingActions = availableCases.filter(caseItem => 
-          caseItem.status === 'OPEN'
-        ).length;
-        break;
-        
-      case 'FORENSIC_EXPERT':
-        pendingActions = availableCases.filter(caseItem => 
-          caseItem.status !== 'CLOSED'
+          caseItem.status === 'OPEN' || caseItem.status === 'EVIDENCE_COLLECTION'
         ).length;
         break;
         
       case 'ANALYST':
         pendingActions = availableCases.filter(caseItem => 
-          caseItem.status === 'READY_FOR_ANALYSIS'
+          caseItem.status === 'READY_FOR_ANALYSIS' || caseItem.status === 'UNDER_REVIEW'
         ).length;
         break;
         
-      case 'SUPERVISOR':
       case 'ADMIN':
         pendingActions = availableCases.filter(caseItem => 
-          caseItem.status === 'UNDER_REVIEW'
+          caseItem.status === 'UNDER_REVIEW' || caseItem.status === 'OPEN'
         ).length;
         break;
         
@@ -537,12 +530,8 @@ const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({
     switch (role) {
       case 'ADMIN':
         return 'bg-purple-100 text-purple-800';
-      case 'SUPERVISOR':
-        return 'bg-blue-100 text-blue-800';
       case 'ANALYST':
         return 'bg-green-100 text-green-800';
-      case 'FORENSIC_EXPERT':
-        return 'bg-orange-100 text-orange-800';
       case 'INVESTIGATOR':
         return 'bg-indigo-100 text-indigo-800';
       default:
@@ -665,9 +654,7 @@ const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({
             className="text-xs border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500"
           >
             <option value="INVESTIGATOR">Investigator</option>
-            <option value="FORENSIC_EXPERT">Forensic Expert</option>
             <option value="ANALYST">Analyst</option>
-            <option value="SUPERVISOR">Supervisor</option>
             <option value="ADMIN">Admin</option>
           </select>
           
@@ -758,9 +745,7 @@ const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({
             >
               <option value="all">All Roles</option>
               <option value="ADMIN">Admin</option>
-              <option value="SUPERVISOR">Supervisor</option>
               <option value="ANALYST">Analyst</option>
-              <option value="FORENSIC_EXPERT">Forensic Expert</option>
               <option value="INVESTIGATOR">Investigator</option>
             </select>
             <select
@@ -874,14 +859,15 @@ const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({
           onClick={onViewCases}
         />
         <StatCard
-          title="Completion Rate"
-          value={`${userStats.completionRate}%`}
-          icon={CheckCircle}
+          title="Evidence Items"
+          value={userEvidence.length}
+          icon={Upload}
           color="text-green-600"
-          subtitle="Cases closed"
+          onClick={onViewEvidence}
+          subtitle="Total uploaded"
         />
         <StatCard
-          title="Need Assignment"
+          title="Need Attention"
           value={userStats.pendingActions}
           icon={Users}
           color="text-orange-600"
@@ -906,10 +892,23 @@ const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({
         </AnalyticsCard>
 
         <AnalyticsCard 
-          title="Threat Level Overview"
-          action={<AlertTriangle className="h-5 w-5 text-gray-400" />}
+          title="Evidence Overview"
+          action={<Upload className="h-5 w-5 text-gray-400" />}
         >
-          {renderThreatLevelChart()}
+          <div className="space-y-4">
+            <div className="flex justify-between items-center">
+              <span className="text-sm text-gray-600">My Evidence Uploads</span>
+              <span className="text-sm font-medium text-gray-900">{userEvidence.length} items</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-sm text-gray-600">AI Evidence Analysis</span>
+              <span className="text-sm font-medium text-gray-900">{aiStats.evidenceAnalyzed} items</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-sm text-gray-600">Average Confidence</span>
+              <span className="text-sm font-medium text-gray-900">{Math.round(aiStats.aiConfidence * 100)}%</span>
+            </div>
+          </div>
         </AnalyticsCard>
       </div>
 
@@ -924,113 +923,6 @@ const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({
                 </div>
                 <span className={`px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(caseItem.status)}`}>
                   {caseItem.status.replace(/_/g, ' ')}
-                </span>
-              </div>
-            ))}
-          </div>
-        </AnalyticsCard>
-      )}
-    </div>
-  );
-
-  const renderForensicDashboard = () => (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <StatCard
-          title="Cases Needing Evidence"
-          value={userStats.pendingActions}
-          icon={Search}
-          color="text-purple-600"
-          onClick={onViewCases}
-          subtitle="Active cases"
-        />
-        <StatCard
-          title="My Evidence Uploads"
-          value={userStats.assignedCases}
-          icon={Upload}
-          color="text-green-600"
-          onClick={canUploadEvidence ? onViewEvidence : undefined}
-          disabled={!canUploadEvidence}
-          subtitle="Total evidence items"
-        />
-        <StatCard
-          title="Recent Evidence Uploads"
-          value={userStats.recentActivity}
-          icon={Clock}
-          color="text-blue-600"
-          onClick={canUploadEvidence ? onViewEvidence : undefined}
-          disabled={!canUploadEvidence}
-          subtitle="Last 5 uploads"
-        />
-        <StatCard
-          title="Processing Rate"
-          value={`${userStats.completionRate}%`}
-          icon={TrendingUp}
-          color="text-orange-600"
-          subtitle="Evidence processed"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <AnalyticsCard title="Evidence Analysis Metrics">
-          <div className="space-y-4">
-            <div className="flex justify-between items-center">
-              <span className="text-sm text-gray-600">AI Evidence Analysis</span>
-              <span className="text-sm font-medium text-gray-900">{aiStats.evidenceAnalyzed} items</span>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-sm text-gray-600">Average Confidence</span>
-              <span className="text-sm font-medium text-gray-900">{Math.round(aiStats.aiConfidence * 100)}%</span>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-sm text-gray-600">Accuracy Rate</span>
-              <span className="text-sm font-medium text-gray-900">{Math.round(aiStats.accuracyRate * 100)}%</span>
-            </div>
-          </div>
-        </AnalyticsCard>
-
-        <AnalyticsCard title="Quick Actions">
-          <div className="space-y-3">
-            <button 
-              onClick={canUploadEvidence ? onViewCases : undefined}
-              disabled={!canUploadEvidence}
-              className={`w-full text-left p-3 rounded-lg transition-colors ${
-                canUploadEvidence 
-                  ? 'bg-blue-50 hover:bg-blue-100' 
-                  : 'bg-gray-50 cursor-not-allowed opacity-50'
-              }`}
-            >
-              <p className={`font-medium ${canUploadEvidence ? 'text-blue-900' : 'text-gray-500'}`}>
-                Process New Evidence
-              </p>
-              <p className={`text-sm ${canUploadEvidence ? 'text-blue-700' : 'text-gray-400'}`}>
-                {userStats.pendingActions} cases waiting
-              </p>
-            </button>
-            <button 
-              onClick={handleExportReports}
-              className="w-full text-left p-3 bg-green-50 rounded-lg hover:bg-green-100 transition-colors"
-            >
-              <p className="font-medium text-green-900">Export Analysis Reports</p>
-              <p className="text-sm text-green-700">Generate PDF summaries</p>
-            </button>
-          </div>
-        </AnalyticsCard>
-      </div>
-
-      {userEvidence.length > 0 && (
-        <AnalyticsCard title="Recent Evidence">
-          <div className="space-y-3">
-            {userEvidence.slice(0, 3).map((evidence) => (
-              <div key={evidence.id} className="flex items-center justify-between py-2">
-                <div>
-                  <p className="font-medium text-gray-900">{evidence.name}</p>
-                  <p className="text-sm text-gray-600">
-                    Case: {evidence.related_case} • {evidence.evidence_type}
-                  </p>
-                </div>
-                <span className="text-xs text-gray-500">
-                  {evidence.collected_at ? new Date(evidence.collected_at).toLocaleDateString() : 'Unknown date'}
                 </span>
               </div>
             ))}
@@ -1144,62 +1036,6 @@ const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({
     </div>
   );
 
-  const renderSupervisorDashboard = () => (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <StatCard
-          title="Pending Review"
-          value={userStats.pendingActions}
-          icon={Shield}
-          color="text-red-600"
-          onClick={onViewProfiles}
-        />
-        <StatCard
-          title="Active Cases"
-          value={userStats.assignedCases}
-          icon={FileText}
-          color="text-blue-600"
-          onClick={onViewCases}
-        />
-        <StatCard
-          title="Team Activity"
-          value={userStats.recentActivity}
-          icon={Users}
-          color="text-green-600"
-        />
-        <AIStatCard
-          title="AI Utilization"
-          value={aiStats.profilesGenerated + aiStats.evidenceAnalyzed}
-          icon={Brain}
-          color="border-indigo-500"
-          confidence={aiStats.aiConfidence}
-          subtitle="Total AI Operations"
-        />
-      </div>
-
-      <AnalyticsCard title="Team Performance Overview">
-        <div className="space-y-4">
-          {analytics.teamPerformance.map((member, index) => (
-            <div key={index} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-              <div>
-                <p className="font-medium text-gray-900">{member.user}</p>
-                <p className="text-sm text-gray-600">
-                  {member.cases} cases • {member.evidence} evidence • {member.profiles} profiles
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-sm font-medium text-gray-900">
-                  {Math.round((member.cases + member.evidence + member.profiles) / 3)} avg
-                </p>
-                <p className="text-xs text-gray-500">Performance</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </AnalyticsCard>
-    </div>
-  );
-
   const renderAdminDashboard = () => (
     <div className="space-y-6">
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -1305,12 +1141,8 @@ const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({
     switch (userRole) {
       case 'INVESTIGATOR':
         return renderInvestigatorDashboard();
-      case 'FORENSIC_EXPERT':
-        return renderForensicDashboard();
       case 'ANALYST':
         return renderAnalystDashboard();
-      case 'SUPERVISOR':
-        return renderSupervisorDashboard();
       case 'ADMIN':
         return renderAdminDashboard();
       default:
@@ -1325,7 +1157,7 @@ const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({
                 Your role: <strong>{userRole}</strong>
               </p>
               <p className="text-yellow-600 text-sm mt-2">
-                Available roles: INVESTIGATOR, FORENSIC_EXPERT, ANALYST, SUPERVISOR, ADMIN
+                Available roles: INVESTIGATOR, ANALYST, ADMIN
               </p>
             </div>
           </div>
@@ -1409,6 +1241,7 @@ const RoleBasedDashboard: React.FC<RoleBasedDashboardProps> = ({
           <p>Analytics Total Cases: {analytics.totalCases}</p>
           <p>Analytics Total Evidence: {analytics.totalEvidence}</p>
           <p>Analytics Total Profiles: {analytics.totalProfiles}</p>
+          <p>Refresh Trigger: {refreshTrigger}</p>
         </div>
       )}
     </div>

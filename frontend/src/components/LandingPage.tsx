@@ -1,5 +1,5 @@
 import React from 'react';
-import { Shield, Users, Brain, Search, ArrowRight, FileText, Zap, BarChart3, Lock } from 'lucide-react';
+import { Shield, Users, Brain, Search, ArrowRight, FileText, Zap, BarChart3, Lock, CheckCircle } from 'lucide-react';
 
 interface LandingPageProps {
   onGetStarted: () => void;
@@ -20,10 +20,11 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
               CyberProfiler AI
             </span>
           </div>
-          <div className="hidden md:block">
+          <div className="hidden md:flex items-center space-x-4">
             <span className="text-blue-200 text-sm bg-white/10 px-3 py-1 rounded-full">
               Law Enforcement Grade
             </span>
+            <span className="text-blue-200 text-sm">v2.1.0</span>
           </div>
         </div>
       </header>
@@ -52,32 +53,32 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
           <div className="flex flex-col sm:flex-row gap-4 justify-center items-center mb-16">
             <button
               onClick={onGetStarted}
-              className="group inline-flex items-center px-8 py-4 bg-gradient-to-r from-blue-500 to-purple-600 text-white font-bold rounded-xl hover:from-blue-600 hover:to-purple-700 transition-all duration-200 transform hover:scale-105 shadow-2xl"
+              className="group inline-flex items-center px-8 py-4 bg-gradient-to-r from-blue-500 to-purple-600 text-white font-bold rounded-xl hover:from-blue-600 hover:to-purple-700 transition-all duration-200 transform hover:scale-105 shadow-2xl hover:shadow-blue-500/25"
             >
               Launch Investigation Platform
               <ArrowRight className="ml-3 h-5 w-5 group-hover:translate-x-2 transition-transform" />
             </button>
-            <button className="inline-flex items-center px-8 py-4 border-2 border-white/20 text-white font-bold rounded-xl hover:bg-white/10 transition-all duration-200">
-              View Demo
+            <button className="inline-flex items-center px-8 py-4 border-2 border-white/20 text-white font-bold rounded-xl hover:bg-white/10 transition-all duration-200 backdrop-blur-sm">
+              View Demo Case
             </button>
           </div>
 
-          {/* Stats */}
+          {/* Enhanced Stats */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8 max-w-3xl mx-auto">
-            <div className="text-center">
+            <div className="text-center p-4 bg-white/5 rounded-lg backdrop-blur-sm">
               <div className="text-3xl font-bold text-white mb-1">99.8%</div>
               <div className="text-blue-200 text-sm">Accuracy Rate</div>
             </div>
-            <div className="text-center">
+            <div className="text-center p-4 bg-white/5 rounded-lg backdrop-blur-sm">
               <div className="text-3xl font-bold text-white mb-1">24/7</div>
               <div className="text-blue-200 text-sm">Real-time Analysis</div>
             </div>
-            <div className="text-center">
+            <div className="text-center p-4 bg-white/5 rounded-lg backdrop-blur-sm">
               <div className="text-3xl font-bold text-white mb-1">50ms</div>
               <div className="text-blue-200 text-sm">Response Time</div>
             </div>
-            <div className="text-center">
-              <div className="text-3xl font-bold text-white mb-1">256-bit</div>
+            <div className="text-center p-4 bg-white/5 rounded-lg backdrop-blur-sm">
+              <div className="text-3xl font-bold text-white mb-1">AES-256</div>
               <div className="text-blue-200 text-sm">Encryption</div>
             </div>
           </div>
@@ -101,10 +102,23 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
                 <Brain className="h-10 w-10 text-white" />
               </div>
               <h3 className="text-2xl font-semibold text-white mb-4">AI Criminal Profiling</h3>
-              <p className="text-blue-100 leading-relaxed">
-                Machine learning algorithms analyze behavioral patterns, threat levels, and criminal techniques 
-                to generate comprehensive suspect profiles with confidence scoring.
+              <p className="text-blue-100 leading-relaxed mb-4">
+                Machine learning algorithms analyze behavioral patterns and generate comprehensive suspect profiles.
               </p>
+              <div className="flex flex-col space-y-2 text-sm text-blue-200">
+                <div className="flex items-center justify-center">
+                  <CheckCircle className="h-4 w-4 mr-2 text-green-400" />
+                  Behavioral Analysis
+                </div>
+                <div className="flex items-center justify-center">
+                  <CheckCircle className="h-4 w-4 mr-2 text-green-400" />
+                  Threat Level Scoring
+                </div>
+                <div className="flex items-center justify-center">
+                  <CheckCircle className="h-4 w-4 mr-2 text-green-400" />
+                  Confidence Metrics
+                </div>
+              </div>
             </div>
 
             {/* Feature 2 */}
@@ -113,10 +127,23 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
                 <Search className="h-10 w-10 text-white" />
               </div>
               <h3 className="text-2xl font-semibold text-white mb-4">Evidence Intelligence</h3>
-              <p className="text-blue-100 leading-relaxed">
-                Automated IOC extraction from network logs, malware samples, and digital artifacts. 
-                Real-time risk assessment and pattern recognition across multiple evidence sources.
+              <p className="text-blue-100 leading-relaxed mb-4">
+                Automated IOC extraction and real-time risk assessment across multiple evidence sources.
               </p>
+              <div className="flex flex-col space-y-2 text-sm text-blue-200">
+                <div className="flex items-center justify-center">
+                  <CheckCircle className="h-4 w-4 mr-2 text-green-400" />
+                  IOC Extraction
+                </div>
+                <div className="flex items-center justify-center">
+                  <CheckCircle className="h-4 w-4 mr-2 text-green-400" />
+                  Pattern Recognition
+                </div>
+                <div className="flex items-center justify-center">
+                  <CheckCircle className="h-4 w-4 mr-2 text-green-400" />
+                  Risk Assessment
+                </div>
+              </div>
             </div>
 
             {/* Feature 3 */}
@@ -124,11 +151,24 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
               <div className="inline-flex items-center justify-center w-20 h-20 bg-gradient-to-br from-purple-500 to-purple-600 rounded-2xl mb-6 group-hover:scale-110 transition-transform">
                 <Users className="h-10 w-10 text-white" />
               </div>
-              <h3 className="text-2xl font-semibold text-white mb-4">Collaborative Workflows</h3>
-              <p className="text-blue-100 leading-relaxed">
-                Role-based access for investigators, forensic experts, analysts, and supervisors. 
-                Streamlined case management with automated workflow progression and team coordination.
+              <h3 className="text-2xl font-semibold text-white mb-4">Team Collaboration</h3>
+              <p className="text-blue-100 leading-relaxed mb-4">
+                Role-based access control and streamlined case management for investigative teams.
               </p>
+              <div className="flex flex-col space-y-2 text-sm text-blue-200">
+                <div className="flex items-center justify-center">
+                  <CheckCircle className="h-4 w-4 mr-2 text-green-400" />
+                  Role-Based Access
+                </div>
+                <div className="flex items-center justify-center">
+                  <CheckCircle className="h-4 w-4 mr-2 text-green-400" />
+                  Case Management
+                </div>
+                <div className="flex items-center justify-center">
+                  <CheckCircle className="h-4 w-4 mr-2 text-green-400" />
+                  Workflow Automation
+                </div>
+              </div>
             </div>
 
             {/* Feature 4 */}
@@ -137,10 +177,23 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
                 <BarChart3 className="h-10 w-10 text-white" />
               </div>
               <h3 className="text-2xl font-semibold text-white mb-4">Advanced Analytics</h3>
-              <p className="text-blue-100 leading-relaxed">
-                Real-time dashboard with threat intelligence, performance metrics, and AI accuracy tracking. 
-                Professional PDF reporting for law enforcement and judicial proceedings.
+              <p className="text-blue-100 leading-relaxed mb-4">
+                Real-time dashboards with threat intelligence and professional reporting capabilities.
               </p>
+              <div className="flex flex-col space-y-2 text-sm text-blue-200">
+                <div className="flex items-center justify-center">
+                  <CheckCircle className="h-4 w-4 mr-2 text-green-400" />
+                  Real-time Dashboard
+                </div>
+                <div className="flex items-center justify-center">
+                  <CheckCircle className="h-4 w-4 mr-2 text-green-400" />
+                  PDF Reporting
+                </div>
+                <div className="flex items-center justify-center">
+                  <CheckCircle className="h-4 w-4 mr-2 text-green-400" />
+                  Performance Metrics
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -157,17 +210,17 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
           <h2 className="text-4xl font-bold text-white mb-6">Built for Sensitive Investigations</h2>
           
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-4xl mx-auto">
-            <div className="p-6 bg-white/5 rounded-xl">
+            <div className="p-6 bg-white/5 rounded-xl backdrop-blur-sm border border-white/10 hover:border-white/20 transition-colors">
               <FileText className="h-12 w-12 text-blue-400 mx-auto mb-4" />
               <h3 className="text-xl font-semibold text-white mb-2">Chain of Custody</h3>
               <p className="text-blue-200">Complete audit trails and evidence tracking</p>
             </div>
-            <div className="p-6 bg-white/5 rounded-xl">
+            <div className="p-6 bg-white/5 rounded-xl backdrop-blur-sm border border-white/10 hover:border-white/20 transition-colors">
               <Shield className="h-12 w-12 text-green-400 mx-auto mb-4" />
               <h3 className="text-xl font-semibold text-white mb-2">Data Encryption</h3>
               <p className="text-blue-200">End-to-end encryption for all sensitive data</p>
             </div>
-            <div className="p-6 bg-white/5 rounded-xl">
+            <div className="p-6 bg-white/5 rounded-xl backdrop-blur-sm border border-white/10 hover:border-white/20 transition-colors">
               <Users className="h-12 w-12 text-purple-400 mx-auto mb-4" />
               <h3 className="text-xl font-semibold text-white mb-2">Access Control</h3>
               <p className="text-blue-200">Granular permissions and role-based security</p>
@@ -178,30 +231,33 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
 
       {/* CTA Section */}
       <section className="px-6 py-20">
-        <div className="max-w-4xl mx-auto text-center bg-gradient-to-r from-blue-600/20 to-purple-600/20 rounded-3xl p-12 border border-white/10">
+        <div className="max-w-4xl mx-auto text-center bg-gradient-to-r from-blue-600/20 to-purple-600/20 rounded-3xl p-12 border border-white/10 backdrop-blur-sm">
           <h2 className="text-4xl font-bold text-white mb-6">Ready to Transform Your Investigations?</h2>
           <p className="text-xl text-blue-100 mb-8 max-w-2xl mx-auto">
             Join law enforcement agencies and security teams worldwide using AI to solve cyber crimes faster and more accurately.
           </p>
           <button
             onClick={onGetStarted}
-            className="group inline-flex items-center px-10 py-5 bg-gradient-to-r from-blue-500 to-purple-600 text-white font-bold rounded-xl hover:from-blue-600 hover:to-purple-700 transition-all duration-200 transform hover:scale-105 shadow-2xl text-lg"
+            className="group inline-flex items-center px-10 py-5 bg-gradient-to-r from-blue-500 to-purple-600 text-white font-bold rounded-xl hover:from-blue-600 hover:to-purple-700 transition-all duration-200 transform hover:scale-105 shadow-2xl hover:shadow-blue-500/25 text-lg"
           >
             Start Your First Investigation
             <ArrowRight className="ml-3 h-6 w-6 group-hover:translate-x-2 transition-transform" />
           </button>
+          <p className="text-blue-300 text-sm mt-4">
+            No credit card required • Free trial for law enforcement agencies
+          </p>
         </div>
       </section>
 
       {/* Footer */}
-      <footer className="px-6 py-12 border-t border-white/10">
+      <footer className="px-6 py-12 border-t border-white/10 bg-black/20">
         <div className="max-w-7xl mx-auto text-center">
           <div className="flex items-center justify-center space-x-2 mb-4">
             <Shield className="h-6 w-6 text-blue-400" />
             <span className="text-xl font-bold text-white">CyberProfiler AI</span>
           </div>
           <p className="text-blue-200 mb-4">Advanced Cyber Criminal Profiling System</p>
-          <p className="text-blue-300 text-sm">© 2024 CyberProfiler AI. All rights reserved. For authorized law enforcement use only.</p>
+          <p className="text-blue-300 text-sm">© 2025 CyberProfiler AI. All rights reserved. For authorized law enforcement use only.</p>
         </div>
       </footer>
     </div>

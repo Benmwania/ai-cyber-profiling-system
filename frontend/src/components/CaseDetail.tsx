@@ -19,12 +19,14 @@ import {
   Target,
   Network,
   BarChart3,
+  Plus,
 } from 'lucide-react';
 import { Case, Evidence, CriminalProfile, PaginatedResponse } from '../types';
 import { casesAPI, evidenceAPI, profilesAPI, authAPI } from '../services/api';
 import { workflowService } from '../services/workflowService';
 import { aiService } from '../services/aiService';
 import CaseAssignmentModal from './CaseAssignmentModal';
+import EvidenceForm from './EvidenceForm';
 
 interface CaseDetailProps {
   caseId: number;
@@ -39,9 +41,18 @@ const CaseDetail: React.FC<CaseDetailProps> = ({ caseId, onBack, onEdit }) => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string>('');
   const [showAssignmentModal, setShowAssignmentModal] = useState(false);
+  const [showEvidenceForm, setShowEvidenceForm] = useState(false);
   const [workflowActions, setWorkflowActions] = useState<any[]>([]);
   const [aiGenerating, setAiGenerating] = useState(false);
   const [aiError, setAiError] = useState('');
+
+  // Get current user role
+  const getCurrentUserRole = () => {
+    const currentUser = authAPI.getCurrentUser();
+    return currentUser?.groups?.[0] || currentUser?.role || 'Unassigned';
+  };
+
+  const userRole = getCurrentUserRole();
 
   useEffect(() => {
     loadCaseData();
@@ -49,12 +60,10 @@ const CaseDetail: React.FC<CaseDetailProps> = ({ caseId, onBack, onEdit }) => {
 
   useEffect(() => {
     if (caseData) {
-      const user = authAPI.getCurrentUser();
-      const userRole = user?.groups?.[0] || 'Unassigned';
       const actions = workflowService.getWorkflowActions(caseData, userRole);
       setWorkflowActions(actions);
     }
-  }, [caseData]);
+  }, [caseData, userRole]);
 
   // Helper function to handle API responses (both array and paginated)
   const handleApiResponse = <T,>(response: PaginatedResponse<T> | T[]): T[] => {
@@ -133,6 +142,12 @@ const CaseDetail: React.FC<CaseDetailProps> = ({ caseId, onBack, onEdit }) => {
   const generateAIProfile = async () => {
     if (!caseData || !caseData.id) return;
     
+    // Check if case has evidence first
+    if (evidence.length === 0) {
+      setAiError('Cannot generate AI profile: No evidence available for analysis');
+      return;
+    }
+    
     setAiGenerating(true);
     setAiError('');
     
@@ -151,6 +166,26 @@ const CaseDetail: React.FC<CaseDetailProps> = ({ caseId, onBack, onEdit }) => {
     } finally {
       setAiGenerating(false);
     }
+  };
+
+  const handleUploadEvidence = () => {
+    const canUpload = workflowService.canUploadEvidence(userRole);
+
+    if (canUpload) {
+      setShowEvidenceForm(true);
+    } else {
+      alert('Only Investigators, Analysts, and Admins can upload evidence.');
+    }
+  };
+
+  const handleSaveEvidence = () => {
+    setShowEvidenceForm(false);
+    loadCaseData(); // Refresh evidence list
+  };
+
+  // Check if user can generate AI profiles (Analysts and Admins only)
+  const canGenerateAIProfile = () => {
+    return userRole === 'ANALYST' || userRole === 'ADMIN';
   };
 
   const getActionIcon = (action: string) => {
@@ -224,20 +259,6 @@ const CaseDetail: React.FC<CaseDetailProps> = ({ caseId, onBack, onEdit }) => {
     }
   };
 
-  // Helper function to get infrastructure complexity color
-  const getInfrastructureColor = (complexity: string) => {
-    switch (complexity) {
-      case 'HIGH':
-        return 'bg-red-100 text-red-800';
-      case 'MEDIUM':
-        return 'bg-yellow-100 text-yellow-800';
-      case 'LOW':
-        return 'bg-green-100 text-green-800';
-      default:
-        return 'bg-gray-100 text-gray-800';
-    }
-  };
-
   // Helper to format MITRE ATT&CK codes for display
   const formatMitreTechnique = (technique: string) => {
     if (technique.includes(' - ')) {
@@ -302,8 +323,17 @@ const CaseDetail: React.FC<CaseDetailProps> = ({ caseId, onBack, onEdit }) => {
         </div>
 
         <div className="flex space-x-3">
-          {/* AI Profile Generation Button */}
-          {caseData.status === 'READY_FOR_ANALYSIS' && !profile && (
+          {/* Upload Evidence Button */}
+          <button
+            onClick={handleUploadEvidence}
+            className="flex items-center px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700"
+          >
+            <Upload className="h-4 w-4 mr-2" />
+            Upload Evidence
+          </button>
+
+          {/* AI Profile Generation Button - ONLY for Analysts & Admins */}
+          {caseData.status === 'READY_FOR_ANALYSIS' && !profile && canGenerateAIProfile() && (
             <button
               onClick={generateAIProfile}
               disabled={aiGenerating}
@@ -322,19 +352,21 @@ const CaseDetail: React.FC<CaseDetailProps> = ({ caseId, onBack, onEdit }) => {
             <button
               key={action.action}
               onClick={() => handleWorkflowAction(action.action)}
-              className="flex items-center px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700"
+              className="flex items-center px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
             >
               {getActionIcon(action.action)}
               <span className="ml-2">{action.label}</span>
             </button>
           ))}
+          
           <button
             onClick={() => setShowAssignmentModal(true)}
-            className="flex items-center px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
+            className="flex items-center px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
           >
             <Users className="h-4 w-4 mr-2" />
             Assign Team
           </button>
+          
           <button
             onClick={() => onEdit(caseData)}
             className="flex items-center px-4 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700"
@@ -473,9 +505,18 @@ const CaseDetail: React.FC<CaseDetailProps> = ({ caseId, onBack, onEdit }) => {
 
       {/* Evidence Section */}
       <div className="bg-white rounded-lg shadow">
-        <div className="px-6 py-4 border-b border-gray-200">
-          <h3 className="text-lg font-semibold text-gray-900">Evidence</h3>
-          <p className="text-sm text-gray-600">{evidence.length} items collected</p>
+        <div className="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+          <div>
+            <h3 className="text-lg font-semibold text-gray-900">Evidence</h3>
+            <p className="text-sm text-gray-600">{evidence.length} items collected</p>
+          </div>
+          <button
+            onClick={handleUploadEvidence}
+            className="flex items-center px-3 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 text-sm"
+          >
+            <Plus className="h-4 w-4 mr-1" />
+            Add Evidence
+          </button>
         </div>
         <div className="p-6">
           {evidence.length > 0 ? (
@@ -501,7 +542,17 @@ const CaseDetail: React.FC<CaseDetailProps> = ({ caseId, onBack, onEdit }) => {
               )}
             </div>
           ) : (
-            <p className="text-gray-600 text-center">No evidence collected yet.</p>
+            <div className="text-center py-8">
+              <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+              <h4 className="text-lg font-medium text-gray-900 mb-2">No Evidence Yet</h4>
+              <p className="text-gray-600 mb-4">Start the investigation by uploading evidence</p>
+              <button
+                onClick={handleUploadEvidence}
+                className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700"
+              >
+                Upload First Evidence
+              </button>
+            </div>
           )}
         </div>
       </div>
@@ -816,6 +867,14 @@ const CaseDetail: React.FC<CaseDetailProps> = ({ caseId, onBack, onEdit }) => {
             loadCaseData();
           }}
           onCancel={() => setShowAssignmentModal(false)}
+        />
+      )}
+
+      {/* Evidence Form Modal */}
+      {showEvidenceForm && (
+        <EvidenceForm
+          onSave={handleSaveEvidence}
+          onCancel={() => setShowEvidenceForm(false)}
         />
       )}
     </div>

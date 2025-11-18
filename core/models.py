@@ -25,16 +25,24 @@ class User(AbstractUser):
         return self.groups.filter(name__in=['INVESTIGATOR', 'ADMIN']).exists()
 
     def can_upload_evidence(self):
-        """Check if user can upload evidence (Forensic Expert, Admin, or Analyst)"""
-        return self.groups.filter(name__in=['FORENSIC_EXPERT', 'ADMIN', 'ANALYST']).exists()
+        """Check if user can upload evidence (Investigator, Admin, or Analyst)"""
+        return self.groups.filter(name__in=['INVESTIGATOR', 'ADMIN', 'ANALYST']).exists()
 
     def can_analyze_profiles(self):
-        """Check if user can analyze profiles (Analyst, Admin, or Supervisor)"""
-        return self.groups.filter(name__in=['ANALYST', 'ADMIN', 'SUPERVISOR']).exists()
+        """Check if user can analyze profiles (Analyst or Admin)"""
+        return self.groups.filter(name__in=['ANALYST', 'ADMIN']).exists()
 
     def can_manage_users(self):
         """Check if user can manage users (Admin only)"""
         return self.groups.filter(name='ADMIN').exists()
+
+    def can_review_cases(self):
+        """Check if user can review cases (Analyst or Admin)"""
+        return self.groups.filter(name__in=['ANALYST', 'ADMIN']).exists()
+
+    def can_assign_teams(self):
+        """Check if user can assign teams (Investigator or Admin)"""
+        return self.groups.filter(name__in=['INVESTIGATOR', 'ADMIN']).exists()
 
     def get_available_cases(self):
         """
@@ -43,7 +51,6 @@ class User(AbstractUser):
         """
         return Case.objects.filter(
             Q(assigned_investigator=self) |
-            Q(assigned_forensic=self) |
             Q(assigned_analyst=self) |
             Q(created_by=self) |
             (Q(status='OPEN') & Q(assigned_investigator__isnull=True))
@@ -63,7 +70,7 @@ class Case(models.Model):
         ('EVIDENCE_COLLECTION', 'Evidence Collection'),
         ('READY_FOR_ANALYSIS', 'Ready for Profiling'),
         ('UNDER_ANALYSIS', 'Under Analysis'),
-        ('UNDER_REVIEW', 'Under Supervisor Review'),
+        ('UNDER_REVIEW', 'Under Review'),
         ('CLOSED', 'Closed - Completed'),
     )
 
@@ -82,7 +89,6 @@ class Case(models.Model):
 
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='created_cases')
     assigned_investigator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='investigator_cases')
-    assigned_forensic = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='forensic_cases')
     assigned_analyst = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='analyst_cases')
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -126,9 +132,7 @@ class Case(models.Model):
                 actions.extend(['assign_team', 'update_details'])
             elif self.status == 'ASSIGNED':
                 actions.extend(['mark_evidence_collection', 'update_progress'])
-
-        if user_role_upper in ['FORENSIC_EXPERT', 'ADMIN'] and (user == self.assigned_forensic or user_role_upper == 'ADMIN'):
-            if self.status == 'EVIDENCE_COLLECTION':
+            elif self.status == 'EVIDENCE_COLLECTION':
                 actions.extend(['upload_evidence', 'mark_ready_for_analysis'])
 
         if user_role_upper in ['ANALYST', 'ADMIN'] and (user == self.assigned_analyst or user_role_upper == 'ADMIN'):
@@ -136,9 +140,7 @@ class Case(models.Model):
                 actions.extend(['create_profile', 'start_analysis'])
             elif self.status == 'UNDER_ANALYSIS':
                 actions.extend(['submit_for_review'])
-
-        if user_role_upper in ['SUPERVISOR', 'ADMIN']:
-            if self.status == 'UNDER_REVIEW':
+            elif self.status == 'UNDER_REVIEW':
                 actions.extend(['approve_profile', 'request_revision', 'close_case'])
 
         return actions
@@ -293,7 +295,7 @@ class CaseAssignment(models.Model):
     """
     case = models.ForeignKey(Case, on_delete=models.CASCADE)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
-    role = models.CharField(max_length=50)  # INVESTIGATOR, FORENSIC, ANALYST
+    role = models.CharField(max_length=50)  # INVESTIGATOR, ANALYST
     assigned_at = models.DateTimeField(auto_now_add=True)
     completed_at = models.DateTimeField(null=True, blank=True)
 
@@ -345,9 +347,7 @@ def create_default_groups():
     
     default_groups = [
         'ADMIN',
-        'SUPERVISOR', 
         'INVESTIGATOR',
-        'FORENSIC_EXPERT',
         'ANALYST'
     ]
     

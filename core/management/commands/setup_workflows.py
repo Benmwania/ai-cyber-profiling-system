@@ -4,22 +4,20 @@ from core.models import User
 from django.contrib.auth.hashers import make_password
 
 class Command(BaseCommand):
-    help = 'Setup workflow system with test users'
+    help = 'Setup workflow system with test users - UPDATED FOR 3 ROLES'
     
     def handle(self, *args, **options):
-        # Create groups
-        groups = ['Investigator', 'Forensic Expert', 'Analyst', 'Supervisor', 'Admin']
+        # Create groups - UPDATED: Only 3 roles now
+        groups = ['INVESTIGATOR', 'ANALYST', 'ADMIN']
         for group_name in groups:
             Group.objects.get_or_create(name=group_name)
             self.stdout.write(self.style.SUCCESS(f'✓ Created group: {group_name}'))
         
-        # Create test users for each role
+        # Create test users for each role - UPDATED: Only 3 roles
         test_users = [
-            ('investigator1', 'Investigator', 'John', 'Doe'),
-            ('forensic1', 'Forensic Expert', 'Jane', 'Smith'),
-            ('analyst1', 'Analyst', 'Mike', 'Johnson'),
-            ('supervisor1', 'Supervisor', 'Sarah', 'Wilson'),
-            ('admin1', 'Admin', 'System', 'Admin'),
+            ('investigator1', 'INVESTIGATOR', 'John', 'Doe'),
+            ('analyst1', 'ANALYST', 'Mike', 'Johnson'),
+            ('admin1', 'ADMIN', 'System', 'Admin'),
         ]
         
         for username, role, first_name, last_name in test_users:

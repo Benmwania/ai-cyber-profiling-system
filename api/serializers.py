@@ -53,7 +53,6 @@ class UserSerializer(serializers.ModelSerializer):
 class CaseSerializer(serializers.ModelSerializer):
     created_by_name = serializers.SerializerMethodField()
     assigned_investigator_name = serializers.SerializerMethodField()
-    assigned_forensic_name = serializers.SerializerMethodField()
     assigned_analyst_name = serializers.SerializerMethodField()
     available_actions = serializers.SerializerMethodField()
     evidence_count = serializers.SerializerMethodField()
@@ -70,9 +69,6 @@ class CaseSerializer(serializers.ModelSerializer):
     def get_assigned_investigator_name(self, obj):
         return get_user_display_name(obj.assigned_investigator)
 
-    def get_assigned_forensic_name(self, obj):
-        return get_user_display_name(obj.assigned_forensic)
-
     def get_assigned_analyst_name(self, obj):
         return get_user_display_name(obj.assigned_analyst)
 
@@ -85,18 +81,20 @@ class CaseSerializer(serializers.ModelSerializer):
         user_role = user_groups[0].name if user_groups else None
         actions = []
 
+        # INVESTIGATOR actions
         if obj.status == 'OPEN' and user_role in ['INVESTIGATOR', 'ADMIN']:
             actions.append('assign_team')
-        if obj.status == 'ASSIGNED' and (request.user == obj.assigned_investigator or user_role in ['ADMIN', 'SUPERVISOR']):
-            actions.append('start_evidence_collection')
-        if obj.status == 'EVIDENCE_COLLECTION' and (request.user == obj.assigned_forensic or user_role in ['ADMIN', 'SUPERVISOR']):
-            actions.append('mark_ready_for_analysis')
-        if obj.status == 'READY_FOR_ANALYSIS' and (request.user == obj.assigned_analyst or user_role in ['ADMIN', 'SUPERVISOR']):
+        if obj.status == 'EVIDENCE_COLLECTION' and (request.user == obj.assigned_investigator or user_role == 'ADMIN'):
+            actions.extend(['upload_evidence', 'mark_ready_for_analysis'])
+        
+        # ANALYST actions  
+        if obj.status == 'READY_FOR_ANALYSIS' and (request.user == obj.assigned_analyst or user_role == 'ADMIN'):
             actions.append('start_analysis')
-        if obj.status == 'UNDER_ANALYSIS' and (request.user == obj.assigned_analyst or user_role in ['ADMIN', 'SUPERVISOR']):
+        if obj.status == 'UNDER_ANALYSIS' and (request.user == obj.assigned_analyst or user_role == 'ADMIN'):
             actions.append('submit_for_review')
-        if obj.status == 'UNDER_REVIEW' and user_role in ['SUPERVISOR', 'ADMIN']:
+        if obj.status == 'UNDER_REVIEW' and (request.user == obj.assigned_analyst or user_role == 'ADMIN'):
             actions.extend(['approve', 'request_revision', 'close_case'])
+        
         return actions
 
     def get_evidence_count(self, obj):
@@ -170,7 +168,7 @@ class CriminalProfileCreateSerializer(serializers.ModelSerializer):
 
 
 # -------------------------
-# Registration
+# Registration - UPDATED FOR 3 ROLES
 # -------------------------
 class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=True, min_length=8)
@@ -184,7 +182,9 @@ class RegisterSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if attrs['password'] != attrs['password_confirm']:
             raise serializers.ValidationError({"password_confirm": "Passwords do not match."})
-        valid_roles = ['INVESTIGATOR', 'ANALYST', 'FORENSIC_EXPERT', 'SUPERVISOR', 'ADMIN']
+        
+        # Only allow 3 roles
+        valid_roles = ['INVESTIGATOR', 'ANALYST', 'ADMIN']
         role = attrs.get('role', 'INVESTIGATOR')
         if role not in valid_roles:
             raise serializers.ValidationError({"role": f"Invalid role. Must be one of: {', '.join(valid_roles)}"})

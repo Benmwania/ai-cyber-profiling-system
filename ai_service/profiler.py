@@ -5,20 +5,102 @@ import numpy as np
 from typing import Dict, List, Any
 import re
 from datetime import datetime
+import logging
+import os
+import sys
+
+# Windows-compatible logging formatter
+class WindowsCompatibleFormatter(logging.Formatter):
+    def format(self, record):
+        # Replace emojis with text for Windows compatibility
+        if isinstance(record.msg, str):
+            record.msg = record.msg.replace('❌', '[ERROR]')
+            record.msg = record.msg.replace('⚠️', '[WARNING]')
+            record.msg = record.msg.replace('✅', '[SUCCESS]')
+        return super().format(record)
+
+# Configure logger
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
+handler = logging.StreamHandler(sys.stdout)
+handler.setFormatter(WindowsCompatibleFormatter('%(levelname)s: %(message)s'))
+logger.addHandler(handler)
 
 class EnhancedCriminalProfiler:
     def __init__(self):
-        # Load pre-trained models
+        # Initialize with models not loaded
+        self.behavioral_model = None
+        self.skill_model = None
+        self.threat_model = None
+        self.models_loaded = False
+        
+        # Try to load models
+        self.load_models()
+    
+    def load_models(self):
+        """Load pre-trained models with correct paths and error handling"""
         try:
-            self.behavioral_model = joblib.load('ai_service/models/behavioral_model.pkl')
-            self.skill_model = joblib.load('ai_service/models/skill_assessment_model.pkl')
-            self.threat_model = joblib.load('ai_service/models/threat_model.pkl')
-            self.models_loaded = True
-        except FileNotFoundError:
-            print("Models not found, using fallback analysis")
-            self.behavioral_model = None
-            self.skill_model = None
-            self.threat_model = None
+            # Get the base directory path
+            base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            
+            # CORRECTED model paths - point to the actual trained models
+            model_paths = [
+                # Your actual trained model paths
+                'ai_service/models/trained_models/behavioral_model.pkl',
+                'ai_service/models/trained_models/threat_level_model.pkl', 
+                'ai_service/models/trained_models/skill_assessment_model.pkl',
+                # Fallback paths
+                'models/trained_models/behavioral_model.pkl',
+                'models/trained_models/threat_level_model.pkl',
+                'models/trained_models/skill_assessment_model.pkl'
+            ]
+            
+            # Try to load behavioral model
+            behavioral_loaded = False
+            for model_path in model_paths:
+                full_path = os.path.join(base_dir, model_path)
+                if os.path.exists(full_path) and 'behavioral' in model_path:
+                    self.behavioral_model = joblib.load(full_path)
+                    logger.info(f"[SUCCESS] Behavioral model loaded from: {full_path}")
+                    behavioral_loaded = True
+                    break
+            if not behavioral_loaded:
+                logger.warning("[ERROR] Behavioral model not found in any path")
+            
+            # Try to load threat model
+            threat_loaded = False
+            for model_path in model_paths:
+                full_path = os.path.join(base_dir, model_path)
+                if os.path.exists(full_path) and 'threat' in model_path:
+                    self.threat_model = joblib.load(full_path)
+                    logger.info(f"[SUCCESS] Threat model loaded from: {full_path}")
+                    threat_loaded = True
+                    break
+            if not threat_loaded:
+                logger.warning("[ERROR] Threat model not found in any path")
+            
+            # Try to load skill model
+            skill_loaded = False
+            for model_path in model_paths:
+                full_path = os.path.join(base_dir, model_path)
+                if os.path.exists(full_path) and 'skill' in model_path:
+                    self.skill_model = joblib.load(full_path)
+                    logger.info(f"[SUCCESS] Skill model loaded from: {full_path}")
+                    skill_loaded = True
+                    break
+            if not skill_loaded:
+                logger.warning("[ERROR] Skill model not found in any path")
+            
+            # Check if any models were loaded
+            if self.behavioral_model is not None or self.threat_model is not None or self.skill_model is not None:
+                self.models_loaded = True
+                logger.info("[SUCCESS] Some AI models loaded successfully")
+            else:
+                logger.warning("[WARNING] No ML models found - using rule-based analysis only")
+                self.models_loaded = False
+                
+        except Exception as e:
+            logger.warning(f"[WARNING] Model loading failed: {e}. Using fallback analysis.")
             self.models_loaded = False
     
     def analyze_evidence(self, evidence_data: List[Dict]) -> Dict[str, Any]:
@@ -36,21 +118,16 @@ class EnhancedCriminalProfiler:
             'confidence_score': self.calculate_confidence(evidence_data),
             'behavioral_analysis': self.generate_behavioral_analysis(evidence_data),
             'motivations': self.infer_motivations(evidence_data),
-            'primary_techniques': self.extract_primary_techniques(evidence_data)
+            'primary_techniques': self.extract_primary_techniques(evidence_data),
+            'relationships': self.analyze_relationships(evidence_data),
+            'predictions': self.generate_predictions({}, evidence_data)  # Empty dict for now
         }
-        
-        # PHASE 2: Relationship Analysis
-        relationship_analysis = self.analyze_relationships(evidence_data)
-        analysis.update(relationship_analysis)
-        
-        # PHASE 3: Predictive Analysis
-        predictive_analysis = self.generate_predictions(analysis, evidence_data)
-        analysis.update(predictive_analysis)
         
         # Generate comprehensive summary
         analysis['ai_generated_summary'] = self.generate_summary(analysis)
         analysis['ai_model_version'] = 'enhanced_profiler_v2.1'
         analysis['models_loaded'] = self.models_loaded
+        analysis['analysis_timestamp'] = datetime.now().isoformat()
         
         return analysis
     
@@ -814,6 +891,7 @@ def create_criminal_profile_from_evidence(evidence_data: List[Dict], case_id: in
         }
         
     except Exception as e:
+        logger.error(f"Profile generation failed: {str(e)}")
         return {
             'success': False,
             'error': f"Profile generation failed: {str(e)}",
@@ -821,7 +899,6 @@ def create_criminal_profile_from_evidence(evidence_data: List[Dict], case_id: in
         }
         
 # Add this function to ai_service/profiler.py (at the end of the file)
-
 def criminal_profiler(evidence_data, case_id=None, user_id=None):
     """
     Main criminal profiler function - interface for the API
@@ -832,8 +909,13 @@ def criminal_profiler(evidence_data, case_id=None, user_id=None):
         result = create_criminal_profile_from_evidence(evidence_data, case_id, user_id)
         return result
     except Exception as e:
+        logger.error(f"Criminal profiling failed: {str(e)}")
         return {
             'success': False,
             'error': f"Criminal profiling failed: {str(e)}",
             'profile': None
         }
+
+# Create global instance - THIS FIXES THE ERROR
+criminal_profiler_instance = EnhancedCriminalProfiler()
+logger.info("[SUCCESS] CriminalProfiler instance created successfully")

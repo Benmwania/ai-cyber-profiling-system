@@ -180,10 +180,10 @@ export const authAPI = {
     }
   },
 
-  // ADD THESE METHODS FOR DASHBOARD ANALYTICS
+  // FIXED: Updated analytics endpoints to match backend
   getDashboardAnalytics: async (period: string = 'month'): Promise<any> => {
     try {
-      const response = await api.get(`/analytics/dashboard/${period}/`);
+      const response = await api.get(`/analytics/dashboard/?period=${period}`);
       return response.data;
     } catch (error) {
       console.error('Failed to fetch dashboard analytics:', error);
@@ -208,7 +208,7 @@ export const authAPI = {
     }
   },
 
-  // Add this method to get user-specific stats
+  // FIXED: Updated endpoint to match backend
   getMyDashboardStats: async (): Promise<any> => {
     try {
       const response = await api.get('/analytics/my-stats/');
@@ -228,7 +228,9 @@ export const authAPI = {
   }
 };
 
-// ... rest of your API functions remain the same ...
+// ========================================================
+// --------------------- Cases API -----------------------
+// ========================================================
 export const casesAPI = {
   getAll: (filters?: CaseFilters): Promise<PaginatedResponse<Case> | Case[]> =>
     api.get('/cases/', { params: filters }).then((res) => res.data),
@@ -241,6 +243,9 @@ export const casesAPI = {
   delete: (id: number): Promise<void> => api.delete(`/cases/${id}/`),
 };
 
+// ========================================================
+// ------------------- Evidence API ----------------------
+// ========================================================
 export const evidenceAPI = {
   getAll: (filters?: EvidenceFilters | { case_id: number }): Promise<PaginatedResponse<Evidence> | Evidence[]> => {
     return api.get('/evidence/', { params: filters }).then((res) => res.data);
@@ -258,6 +263,9 @@ export const evidenceAPI = {
   delete: (id: number): Promise<void> => api.delete(`/evidence/${id}/`),
 };
 
+// ========================================================
+// ------------------- Profiles API ----------------------
+// ========================================================
 export const profilesAPI = {
   getAll: (filters?: ProfileFilters): Promise<PaginatedResponse<CriminalProfile> | CriminalProfile[]> =>
     api.get('/profiles/', { params: filters }).then((res) => res.data),
@@ -276,9 +284,18 @@ export const profilesAPI = {
     api.get('/profiles/my_profiles/').then((res) => res.data),
 };
 
+// ========================================================
+// --------------------- Users API -----------------------
+// ========================================================
 export const usersAPI = {
   getAll: async (filters?: UserFilters): Promise<PaginatedResponse<User> | User[]> => {
-    const response = await api.get('/users/', { params: filters });
+    // Clean filters to remove 'all' value before sending to API
+    const cleanedFilters = filters ? { ...filters } : {};
+    if (cleanedFilters.role === 'all') {
+      delete cleanedFilters.role;
+    }
+    
+    const response = await api.get('/users/', { params: cleanedFilters });
     return response.data;
   },
   getById: async (id: number): Promise<User> => {
@@ -308,6 +325,9 @@ export const usersAPI = {
   },
 };
 
+// ========================================================
+// --------------------- AI Service ----------------------
+// ========================================================
 export const aiService = {
   getCapabilities: (): Promise<AICapabilities> =>
     api.get('/ai/capabilities/').then((res) => res.data),
@@ -319,15 +339,60 @@ export const aiService = {
     api.post(`/ai/analyze-evidence/${evidenceId}/`).then((res) => res.data),
 };
 
+// ========================================================
+// ------------------ Analytics API ----------------------
+// ========================================================
 export const analyticsAPI = {
+  // FIXED: Updated endpoints to match backend workflow_views.py
   getDashboardStats: (timeRange: 'week' | 'month' | 'quarter' = 'month'): Promise<any> =>
-    api.get(`/analytics/dashboard/${timeRange}/`).then((res) => res.data),
+    api.get(`/workflow/analytics/?time_range=${timeRange}`).then((res) => res.data),
   
   getCaseAnalytics: (): Promise<any> =>
     api.get('/analytics/cases/').then((res) => res.data),
   
   getEvidenceAnalytics: (): Promise<any> =>
     api.get('/analytics/evidence/').then((res) => res.data),
+
+  // FIXED: Add method for workflow analytics dashboard
+  getWorkflowAnalytics: (timeRange: string = 'month'): Promise<any> =>
+    api.get(`/workflow/analytics/?time_range=${timeRange}`).then((res) => res.data),
+
+  // FIXED: Add method for export data
+  getExportData: (exportType: string = 'pdf'): Promise<any> =>
+    api.get(`/workflow/export/?export_type=${exportType}`).then((res) => res.data),
+};
+
+// ========================================================
+// ----------------- Workflow Service --------------------
+// ========================================================
+export const workflowAPI = {
+  // FIXED: Add all workflow endpoints from workflowService
+  getMyAssignments: (): Promise<Case[]> =>
+    api.get('/workflow/my-assignments/').then((res) => res.data),
+
+  getAvailableCases: (): Promise<Case[]> =>
+    api.get('/workflow/available-cases/').then((res) => res.data),
+
+  assignCaseTeam: (caseId: number, investigatorId?: number, analystId?: number): Promise<Case> =>
+    api.post(`/workflow/assign-case/${caseId}/`, {
+      investigator_id: investigatorId,
+      analyst_id: analystId
+    }).then((res) => res.data),
+
+  updateCaseStatus: (caseId: number, status: string): Promise<Case> =>
+    api.post(`/workflow/update-case-status/${caseId}/`, {
+      status
+    }).then((res) => res.data),
+
+  getUsersByRole: (role: string): Promise<User[]> =>
+    api.get(`/workflow/users-by-role/${role}/`).then((res) => res.data),
+
+  // FIXED: Add PDF generation endpoints
+  generatePDFReport: (): Promise<any> =>
+    api.post('/workflow/generate-pdf-report/').then((res) => res.data),
+
+  generateCasePDF: (caseId: number): Promise<any> =>
+    api.post(`/workflow/generate-case-pdf/${caseId}/`).then((res) => res.data),
 };
 
 // ADD THIS EXPORT AT THE END

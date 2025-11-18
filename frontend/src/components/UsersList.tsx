@@ -76,11 +76,9 @@ const UsersList: React.FC<UsersListProps> = ({ onCreateUser, onEditUser }) => {
 
   const getRoleColor = (role: string) => {
     switch (role) {
-      case 'ADMIN': return 'bg-red-100 text-red-800';
-      case 'SUPERVISOR': return 'bg-purple-100 text-purple-800';
-      case 'ANALYST': return 'bg-blue-100 text-blue-800';
-      case 'FORENSIC': return 'bg-green-100 text-green-800';
-      case 'INVESTIGATOR': return 'bg-orange-100 text-orange-800';
+      case 'ADMIN': return 'bg-purple-100 text-purple-800';
+      case 'ANALYST': return 'bg-green-100 text-green-800';
+      case 'INVESTIGATOR': return 'bg-indigo-100 text-indigo-800';
       default: return 'bg-gray-100 text-gray-800';
     }
   };
@@ -88,7 +86,7 @@ const UsersList: React.FC<UsersListProps> = ({ onCreateUser, onEditUser }) => {
   const getRoleIcon = (role: string) => {
     switch (role) {
       case 'ADMIN': return <Shield className="h-4 w-4" />;
-      case 'SUPERVISOR': return <UserCheck className="h-4 w-4" />;
+      case 'ANALYST': return <UserCheck className="h-4 w-4" />;
       default: return <User className="h-4 w-4" />;
     }
   };
@@ -99,6 +97,15 @@ const UsersList: React.FC<UsersListProps> = ({ onCreateUser, onEditUser }) => {
     (user.first_name && user.first_name.toLowerCase().includes(searchTerm.toLowerCase())) ||
     (user.last_name && user.last_name.toLowerCase().includes(searchTerm.toLowerCase()))
   );
+
+  // Handle role filter change with proper typing
+  const handleRoleFilterChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const value = e.target.value;
+    setFilters({ 
+      ...filters, 
+      role: value === '' ? undefined : value as 'INVESTIGATOR' | 'ANALYST' | 'ADMIN' | 'all'
+    });
+  };
 
   if (isLoading) {
     return (
@@ -144,14 +151,12 @@ const UsersList: React.FC<UsersListProps> = ({ onCreateUser, onEditUser }) => {
           
           <select
             value={filters.role || ''}
-            onChange={(e) => setFilters({ ...filters, role: e.target.value || undefined })}
+            onChange={handleRoleFilterChange}
             className="px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
             <option value="">All Roles</option>
             <option value="ADMIN">Admin</option>
-            <option value="SUPERVISOR">Supervisor</option>
             <option value="ANALYST">Analyst</option>
-            <option value="FORENSIC">Forensic Expert</option>
             <option value="INVESTIGATOR">Investigator</option>
           </select>
 

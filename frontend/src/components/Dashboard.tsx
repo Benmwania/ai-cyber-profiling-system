@@ -43,13 +43,16 @@ const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   });
   const [loadingStats, setLoadingStats] = useState(true);
 
+  // Add refreshTrigger state (around line 30)
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
+
   // Load current user
   useEffect(() => {
     const currentUser = authAPI.getCurrentUser();
     setUser(currentUser);
   }, []);
 
-  // Role normalization function - FIXED: Consistent role detection
+  // Role normalization function - FIXED: Updated for 3-role system
   const getNormalizedRole = (user: AppUser | null): string => {
     if (!user) return 'Unassigned';
     
@@ -63,10 +66,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     
     const roleMap: { [key: string]: string } = {
       'investigator': 'Investigator',
-      'forensic expert': 'Forensic Expert',
-      'forensic': 'Forensic Expert',
       'analyst': 'Analyst',
-      'supervisor': 'Supervisor',
       'admin': 'Admin',
       'administrator': 'Admin'
     };
@@ -129,7 +129,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     };
 
     fetchStats();
-  }, [casesUpdated, user]);
+  }, [casesUpdated, user, refreshTrigger]); // Added refreshTrigger to dependencies
 
   const handleLogout = () => {
     authAPI.logout();
@@ -163,10 +163,12 @@ const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     }
   };
 
+  // MODIFIED: Added refreshTrigger update
   const handleSaveCase = () => {
     setShowCaseForm(false);
     setEditingCase(undefined);
     setCasesUpdated((prev) => prev + 1);
+    setRefreshTrigger(prev => prev + 1); // ADD THIS LINE
   };
 
   const handleViewCase = (caseId: number) => {
@@ -178,41 +180,44 @@ const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   const handleUploadEvidence = () => {
     const currentUser = authAPI.getCurrentUser();
     const normalizedRole = getNormalizedRole(currentUser);
-    const canUpload = normalizedRole === 'Forensic Expert' || 
+    // FIXED: Updated to allow INVESTIGATOR role (replaces Forensic Expert)
+    const canUpload = normalizedRole === 'Investigator' || 
                      normalizedRole === 'Admin' || 
                      normalizedRole === 'Analyst';
 
     if (canUpload) {
       setShowEvidenceForm(true);
     } else {
-      alert('Only Forensic Experts, Analysts, and Admins can upload evidence.');
+      alert('Only Investigators, Analysts, and Admins can upload evidence.');
     }
   };
 
+  // MODIFIED: Added refreshTrigger update
   const handleSaveEvidence = (newEvidence?: Evidence) => {
     setShowEvidenceForm(false);
     if (newEvidence) setEvidences((prev) => [...prev, newEvidence]);
+    setRefreshTrigger(prev => prev + 1); // ADD THIS LINE
   };
 
   // --- Profile Handlers ---
   const handleCreateProfile = () => {
     const currentUser = authAPI.getCurrentUser();
     const normalizedRole = getNormalizedRole(currentUser);
-    const canCreate = normalizedRole === 'Analyst' || 
-                      normalizedRole === 'Supervisor' || 
-                      normalizedRole === 'Admin';
+    const canCreate = normalizedRole === 'Analyst' || normalizedRole === 'Admin';
 
     if (canCreate) {
       setEditingProfile(undefined);
       setShowProfileForm(true);
     } else {
-      alert('Only Analysts, Supervisors, and Admins can create criminal profiles.');
+      alert('Only Analysts and Admins can create criminal profiles.');
     }
   };
 
+  // MODIFIED: Added refreshTrigger update
   const handleSaveProfile = () => {
     setShowProfileForm(false);
     setEditingProfile(undefined);
+    setRefreshTrigger(prev => prev + 1); // ADD THIS LINE
   };
 
   // ✅ ADDED: Handler for viewing user's profiles
@@ -431,6 +436,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
             onCreateCase={handleCreateCase}
             onExportReports={() => console.log('Export reports')}
             onManageUsers={() => setActiveView('users')}
+            refreshTrigger={refreshTrigger} // ADD THIS PROP
           />
         ) : (
           renderContent()

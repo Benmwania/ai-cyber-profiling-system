@@ -4,11 +4,27 @@ import logging
 import numpy as np
 from typing import Dict, List, Any
 from datetime import datetime
+import sys
+
+# Windows-compatible logging formatter
+class WindowsCompatibleFormatter(logging.Formatter):
+    def format(self, record):
+        # Replace emojis with text for Windows compatibility
+        if isinstance(record.msg, str):
+            record.msg = record.msg.replace('❌', '[ERROR]')
+            record.msg = record.msg.replace('⚠️', '[WARNING]')
+            record.msg = record.msg.replace('✅', '[SUCCESS]')
+        return super().format(record)
+
+# Configure logger
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
+handler = logging.StreamHandler(sys.stdout)
+handler.setFormatter(WindowsCompatibleFormatter('%(levelname)s: %(message)s'))
+logger.addHandler(handler)
 
 # Import the enhanced profiler
 from .profiler import EnhancedCriminalProfiler
-
-logger = logging.getLogger(__name__)
 
 class EvidenceAnalyzer:
     """
@@ -17,7 +33,13 @@ class EvidenceAnalyzer:
     """
     
     def __init__(self):
-        self.profiler = EnhancedCriminalProfiler()
+        try:
+            self.profiler = EnhancedCriminalProfiler()
+            logger.info("[SUCCESS] EvidenceAnalyzer initialized with EnhancedCriminalProfiler")
+        except Exception as e:
+            logger.error(f"[ERROR] Failed to initialize EnhancedCriminalProfiler: {e}")
+            self.profiler = None
+        
         self.ioc_patterns = {
             'ip_address': r'\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b',
             'domain': r'\b([a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}\b',
@@ -44,6 +66,10 @@ class EvidenceAnalyzer:
         Returns enhanced analysis compatible with the new profiler
         """
         try:
+            # Check if profiler is available
+            if not self.profiler:
+                return self._fallback_analysis(evidence_list)
+            
             # Use the enhanced profiler for comprehensive analysis
             profiler_analysis = self.profiler.analyze_evidence(evidence_list)
             
@@ -59,21 +85,41 @@ class EvidenceAnalyzer:
                 'individual_analyses': individual_analyses,
                 'summary_metrics': self._generate_summary_metrics(individual_analyses, profiler_analysis),
                 'criminal_profile_ready': len(evidence_list) >= 3,  # Minimum evidence for good profile
-                'analysis_timestamp': datetime.now().isoformat()
+                'analysis_timestamp': datetime.now().isoformat(),
+                'analysis_method': 'AI_ENHANCED'
             }
             
+            logger.info(f"[SUCCESS] Batch analysis completed for {len(evidence_list)} evidence items")
             return combined_analysis
             
         except Exception as e:
-            logger.error(f"Batch evidence analysis failed: {e}")
-            return {
-                'error': str(e),
-                'profiler_analysis': {},
-                'individual_analyses': [],
-                'summary_metrics': {},
-                'criminal_profile_ready': False
-            }
+            logger.error(f"[ERROR] Batch evidence analysis failed: {e}")
+            return self._fallback_analysis(evidence_list)
     
+    def _fallback_analysis(self, evidence_list: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Fallback analysis when profiler is not available"""
+        logger.warning("[WARNING] Using fallback rule-based analysis")
+        
+        individual_analyses = []
+        for evidence in evidence_list:
+            individual_analysis = self.analyze_evidence(evidence)
+            individual_analyses.append(individual_analysis)
+        
+        return {
+            'profiler_analysis': {
+                'threat_level': 'UNKNOWN',
+                'skill_level': 'UNKNOWN',
+                'confidence_score': 0.5,
+                'models_loaded': False,
+                'analysis_method': 'RULE_BASED_FALLBACK'
+            },
+            'individual_analyses': individual_analyses,
+            'summary_metrics': self._generate_summary_metrics(individual_analyses, {}),
+            'criminal_profile_ready': False,
+            'analysis_timestamp': datetime.now().isoformat(),
+            'analysis_method': 'RULE_BASED_FALLBACK'
+        }
+
     def analyze_evidence(self, evidence: Dict[str, Any]) -> Dict[str, Any]:
         """
         Analyze single evidence item with enhanced criminal profiling
@@ -88,7 +134,8 @@ class EvidenceAnalyzer:
             'skill_assessment': {},
             'mitre_attack': [],
             'infrastructure_analysis': {},
-            'operational_patterns': {}
+            'operational_patterns': {},
+            'analysis_method': 'RULE_BASED'
         }
         
         try:
@@ -113,8 +160,13 @@ class EvidenceAnalyzer:
             analysis_result['infrastructure_analysis'] = self._analyze_infrastructure(evidence, iocs)
             analysis_result['operational_patterns'] = self._analyze_operational_patterns(evidence)
             
+            analysis_result['analysis_method'] = 'AI_ENHANCED'
+            
         except Exception as e:
-            logger.error(f"Evidence analysis failed: {e}")
+            logger.error(f"[ERROR] Evidence analysis failed: {e}")
+            # Return basic analysis with error information
+            analysis_result['error'] = str(e)
+            analysis_result['analysis_method'] = 'RULE_BASED_WITH_ERRORS'
         
         return analysis_result
     
@@ -135,18 +187,22 @@ class EvidenceAnalyzer:
         
         # Extract different types of IOCs
         for ioc_type, pattern in self.ioc_patterns.items():
-            matches = re.findall(pattern, text_data)
-            for match in matches:
-                if isinstance(match, tuple):
-                    match = match[0]  # Take first group for complex patterns
-                
-                iocs.append({
-                    'type': ioc_type,
-                    'value': match,
-                    'confidence': 0.8,
-                    'criminal_context': self._get_enhanced_criminal_context(ioc_type, match, evidence),
-                    'profiling_relevance': self._assess_profiling_relevance(ioc_type, match)
-                })
+            try:
+                matches = re.findall(pattern, text_data)
+                for match in matches:
+                    if isinstance(match, tuple):
+                        match = match[0]  # Take first group for complex patterns
+                    
+                    iocs.append({
+                        'type': ioc_type,
+                        'value': match,
+                        'confidence': 0.8,
+                        'criminal_context': self._get_enhanced_criminal_context(ioc_type, match, evidence),
+                        'profiling_relevance': self._assess_profiling_relevance(ioc_type, match)
+                    })
+            except Exception as e:
+                logger.warning(f"[WARNING] Failed to extract {ioc_type} IOCs: {e}")
+                continue
         
         return iocs
     
@@ -644,19 +700,46 @@ class EvidenceAnalyzer:
     
     def _generate_summary_metrics(self, individual_analyses: List[Dict], profiler_analysis: Dict) -> Dict[str, Any]:
         """Generate summary metrics for batch analysis"""
-        total_iocs = sum(len(analysis.get('iocs', [])) for analysis in individual_analyses)
-        avg_risk = np.mean([analysis.get('risk_score', 0) for analysis in individual_analyses])
-        avg_confidence = np.mean([analysis.get('confidence', 0) for analysis in individual_analyses])
-        
-        return {
-            'total_evidence_analyzed': len(individual_analyses),
-            'total_iocs_extracted': total_iocs,
-            'average_risk_score': round(avg_risk, 2),
-            'average_confidence': round(avg_confidence, 2),
-            'profiler_confidence': profiler_analysis.get('confidence_score', 0),
-            'threat_level': profiler_analysis.get('threat_level', 'UNKNOWN'),
-            'skill_level': profiler_analysis.get('skill_level', 'UNKNOWN')
-        }
+        try:
+            total_iocs = sum(len(analysis.get('iocs', [])) for analysis in individual_analyses)
+            avg_risk = np.mean([analysis.get('risk_score', 0) for analysis in individual_analyses])
+            avg_confidence = np.mean([analysis.get('confidence', 0) for analysis in individual_analyses])
+            
+            return {
+                'total_evidence_analyzed': len(individual_analyses),
+                'total_iocs_extracted': total_iocs,
+                'average_risk_score': round(avg_risk, 2),
+                'average_confidence': round(avg_confidence, 2),
+                'profiler_confidence': profiler_analysis.get('confidence_score', 0),
+                'threat_level': profiler_analysis.get('threat_level', 'UNKNOWN'),
+                'skill_level': profiler_analysis.get('skill_level', 'UNKNOWN')
+            }
+        except Exception as e:
+            logger.warning(f"[WARNING] Failed to generate summary metrics: {e}")
+            return {
+                'total_evidence_analyzed': len(individual_analyses),
+                'total_iocs_extracted': 0,
+                'average_risk_score': 0.0,
+                'average_confidence': 0.0,
+                'profiler_confidence': 0.0,
+                'threat_level': 'UNKNOWN',
+                'skill_level': 'UNKNOWN'
+            }
 
-# Global analyzer instance
-evidence_analyzer = EvidenceAnalyzer()
+# Global analyzer instance - FIXED: Use function instead of direct instantiation
+def get_evidence_analyzer():
+    """
+    Factory function to get EvidenceAnalyzer instance
+    This prevents instantiation issues during import
+    """
+    return EvidenceAnalyzer()
+
+# Create instance only when needed
+evidence_analyzer = None
+
+def initialize_evidence_analyzer():
+    """Initialize the evidence analyzer on demand"""
+    global evidence_analyzer
+    if evidence_analyzer is None:
+        evidence_analyzer = EvidenceAnalyzer()
+    return evidence_analyzer

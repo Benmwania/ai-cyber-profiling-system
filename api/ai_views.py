@@ -6,10 +6,10 @@ from django.db.models import Count, Avg, Q
 from core.models import Case, Evidence, CriminalProfile
 import logging
 
-# Import the real AI services
-from ai_service.evidence_analyzer import evidence_analyzer
-from ai_service.profiler import criminal_profiler
-from ai_service.model_trainer import model_trainer
+# FIXED IMPORTS - Use factory functions instead of direct instances
+from ai_service.evidence_analyzer import get_evidence_analyzer, initialize_evidence_analyzer
+from ai_service.profiler import EnhancedCriminalProfiler, create_criminal_profile_from_evidence
+from ai_service.model_trainer import get_model_trainer, initialize_model_trainer
 
 logger = logging.getLogger(__name__)
 
@@ -18,12 +18,15 @@ def get_ai_service_status():
     Safely check AI service status without causing attribute errors
     """
     try:
-        # Check if criminal_profiler is a class instance with models_loaded attribute
-        if hasattr(criminal_profiler, 'models_loaded'):
-            models_loaded = criminal_profiler.models_loaded
-            behavioral_model_loaded = hasattr(criminal_profiler, 'behavioral_model') and criminal_profiler.behavioral_model is not None
+        # Initialize profiler instance safely
+        profiler_instance = EnhancedCriminalProfiler()
+        
+        # Check if criminal_profiler_instance is available and has models_loaded
+        if hasattr(profiler_instance, 'models_loaded'):
+            models_loaded = profiler_instance.models_loaded
+            behavioral_model_loaded = hasattr(profiler_instance, 'behavioral_model') and profiler_instance.behavioral_model is not None
         else:
-            # If it's a function or doesn't have the attribute, assume models need loading
+            # If the instance doesn't have the attribute, assume models need loading
             models_loaded = False
             behavioral_model_loaded = False
             
@@ -31,6 +34,16 @@ def get_ai_service_status():
     except Exception as e:
         logger.warning(f"AI service status check failed: {e}")
         return False, False
+
+def get_profiler_instance():
+    """
+    Safely get a profiler instance
+    """
+    try:
+        return EnhancedCriminalProfiler()
+    except Exception as e:
+        logger.error(f"Failed to create profiler instance: {e}")
+        return None
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -96,9 +109,13 @@ def analyze_evidence_ai(request, evidence_id):
             'extracted_data': evidence.extracted_data or {}
         }
         
-        # REAL AI ANALYSIS - with safe function call
+        # REAL AI ANALYSIS - with safe function call using new instance
         try:
-            ai_analysis = evidence_analyzer.analyze_evidence(evidence_data)
+            profiler = get_profiler_instance()
+            if profiler is None:
+                return Response({'error': 'AI service unavailable'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+                
+            ai_analysis = profiler.analyze_evidence([evidence_data])
         except Exception as ai_error:
             logger.error(f"AI analysis failed: {ai_error}")
             return Response({'error': 'AI service temporarily unavailable'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
@@ -119,7 +136,7 @@ def analyze_evidence_ai(request, evidence_id):
             'success': True,
             'analysis': ai_analysis,
             'evidence_id': evidence_id,
-            'confidence': ai_analysis.get('confidence', 0.7)
+            'confidence': ai_analysis.get('confidence_score', 0.7)
         })
         
     except Evidence.DoesNotExist:
@@ -148,22 +165,26 @@ def generate_criminal_profile_ai(request, case_id):
             evidence_data = {
                 'type': evidence.evidence_type,
                 'description': evidence.description,
-                'timestamp': evidence.collected_at.isoformat() if evidence.collected_at else None,
+                'name': evidence.description[:50],  # Use first 50 chars as name
+                'collected_at': evidence.collected_at.isoformat() if evidence.collected_at else None,
                 'extracted_data': evidence.extracted_data or {}
             }
             evidence_list.append(evidence_data)
         
-        # Case data for context
-        case_data = {
-            'priority': case.priority,
-            'industry': case.category if hasattr(case, 'category') else 'UNKNOWN',
-            'location': case.location if hasattr(case, 'location') else 'UNKNOWN',
-            'case_number': case.case_number
-        }
-        
-        # REAL AI PROFILING - with safe function call
+        # REAL AI PROFILING - using the function directly with correct parameters
         try:
-            ai_profile = criminal_profiler.generate_criminal_profile(case_data, evidence_list)
+            # Use the create_criminal_profile_from_evidence function with correct signature
+            result = create_criminal_profile_from_evidence(
+                evidence_data=evidence_list,
+                case_id=case_id,
+                user_id=request.user.id
+            )
+            
+            if not result['success']:
+                return Response({'error': result['error']}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+                
+            ai_profile = result['profile']
+            
         except Exception as ai_error:
             logger.error(f"AI profiling failed: {ai_error}")
             return Response({'error': 'AI profiling service temporarily unavailable'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
@@ -172,22 +193,16 @@ def generate_criminal_profile_ai(request, case_id):
         profile, created = CriminalProfile.objects.update_or_create(
             related_case=case,
             defaults={
-                'threat_level': ai_profile.get('risk_assessment', {}).get('level', 'MEDIUM'),
-                'primary_techniques': ai_profile.get('predicted_goals', []),
-                'motivations': ai_profile.get('motivational_analysis', 'Unknown'),
+                'alias': ai_profile.get('alias', f'APT-{case_id}'),
+                'threat_level': ai_profile.get('threat_level', 'MEDIUM'),
+                'skill_level': ai_profile.get('skill_level', 'UNKNOWN'),
+                'primary_techniques': ai_profile.get('primary_techniques', []),
+                'motivations': ai_profile.get('motivations', ['Unknown']),
                 'behavioral_analysis': ai_profile.get('behavioral_analysis', 'No analysis available'),
-                'confidence_score': ai_profile.get('skill_assessment', {}).get('score', 0.7),
-                'ai_confidence': ai_profile.get('ai_confidence', 0.7),
-                'ai_generated_summary': f"Criminal Type: {ai_profile.get('criminal_type', 'UNKNOWN')}. {ai_profile.get('behavioral_analysis', 'No analysis available')}",
+                'confidence_score': ai_profile.get('confidence_score', 0.7),
+                'ai_confidence': ai_profile.get('confidence_score', 0.7),
+                'ai_generated_summary': ai_profile.get('ai_generated_summary', 'No summary available'),
                 'ai_model_version': ai_profile.get('ai_model_version', 'v2.0'),
-                'ai_analysis_data': {
-                    'criminal_type': ai_profile.get('criminal_type', 'UNKNOWN'),
-                    'technical_sophistication': ai_profile.get('technical_sophistication', 'MEDIUM'),
-                    'skill_level': ai_profile.get('skill_assessment', {}).get('level', 'INTERMEDIATE'),
-                    'profiling_method': ai_profile.get('profiling_method', 'RULE_BASED'),
-                    'investigator_insights': ai_profile.get('investigator_insights', []),
-                    'evidence_analyzed': len(evidence_list)
-                },
                 'generated_by': request.user,
                 'status': 'DRAFT'
             }
@@ -198,23 +213,23 @@ def generate_criminal_profile_ai(request, case_id):
             case.status = 'UNDER_ANALYSIS'
             case.save()
         
-        from .serializers import CriminalProfileSerializer
+        from api.serializers import CriminalProfileSerializer
         serializer = CriminalProfileSerializer(profile, context={'request': request})
         
         return Response({
             'success': True,
             'profile': serializer.data,
-            'ai_confidence': ai_profile.get('ai_confidence', 0.7),
-            'criminal_type': ai_profile.get('criminal_type', 'UNKNOWN'),
+            'ai_confidence': ai_profile.get('confidence_score', 0.7),
+            'skill_level': ai_profile.get('skill_level', 'UNKNOWN'),
             'evidence_analyzed': len(evidence_list),
-            'profiling_method': ai_profile.get('profiling_method', 'RULE_BASED')
+            'threat_level': ai_profile.get('threat_level', 'MEDIUM')
         })
         
     except Case.DoesNotExist:
         return Response({'error': 'Case not found'}, status=status.HTTP_404_NOT_FOUND)
     except Exception as e:
         logger.error(f"AI criminal profiling failed: {e}")
-        return Response({'error': 'Profile generation failed'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        return Response({'error': f'Profile generation failed: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
@@ -234,19 +249,30 @@ def analyze_evidence_batch(request):
             evidence_data = {
                 'type': evidence.evidence_type,
                 'description': evidence.description,
+                'name': evidence.description[:50],
                 'timestamp': evidence.collected_at.isoformat() if evidence.collected_at else None,
                 'extracted_data': evidence.extracted_data or {}
             }
             
-            # AI analysis with error handling
+            # AI analysis with error handling - using new instance
             try:
-                analysis = evidence_analyzer.analyze_evidence(evidence_data)
+                profiler = get_profiler_instance()
+                if profiler is None:
+                    analysis = {
+                        'threat_level': 'MEDIUM',
+                        'skill_level': 'UNKNOWN',
+                        'confidence_score': 0.5,
+                        'analysis': 'AI service unavailable - using fallback',
+                        'error': 'Profiler instance creation failed'
+                    }
+                else:
+                    analysis = profiler.analyze_evidence([evidence_data])
             except Exception as ai_error:
                 logger.error(f"AI analysis failed for evidence {evidence.id}: {ai_error}")
                 analysis = {
-                    'risk_score': 0.5,
-                    'iocs': [],
-                    'confidence': 0.5,
+                    'threat_level': 'MEDIUM',
+                    'skill_level': 'UNKNOWN',
+                    'confidence_score': 0.5,
                     'analysis': 'Analysis failed - using fallback',
                     'error': str(ai_error)
                 }
@@ -266,7 +292,7 @@ def analyze_evidence_batch(request):
                 'evidence_id': evidence.id,
                 'evidence_type': evidence.evidence_type,
                 'analysis': analysis,
-                'risk_score': analysis.get('risk_score', 0.5),
+                'threat_level': analysis.get('threat_level', 'MEDIUM'),
                 'iocs_found': len(analysis.get('iocs', []))
             })
         
@@ -288,14 +314,23 @@ def generate_quick_profile(request):
     """
     try:
         evidence_list = request.data.get('evidence', [])
-        case_data = request.data.get('case_data', {})
         
         if not evidence_list:
             return Response({'error': 'No evidence provided'}, status=status.HTTP_400_BAD_REQUEST)
         
-        # REAL AI PROFILING with error handling
+        # REAL AI PROFILING with error handling - using the function directly
         try:
-            ai_profile = criminal_profiler.generate_criminal_profile(case_data, evidence_list)
+            result = create_criminal_profile_from_evidence(
+                evidence_data=evidence_list,
+                case_id=None,
+                user_id=request.user.id
+            )
+            
+            if not result['success']:
+                return Response({'error': result['error']}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+                
+            ai_profile = result['profile']
+            
         except Exception as ai_error:
             logger.error(f"Quick profiling AI failed: {ai_error}")
             return Response({'error': 'AI profiling service unavailable'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
@@ -308,7 +343,7 @@ def generate_quick_profile(request):
         
     except Exception as e:
         logger.error(f"Quick profiling failed: {e}")
-        return Response({'error': 'Quick profiling failed'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        return Response({'error': f'Quick profiling failed: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
@@ -323,7 +358,8 @@ def train_ai_models(request):
         
         # Safe model training with error handling
         try:
-            success = model_trainer.train_all_models()
+            trainer = get_model_trainer()
+            success = trainer.train_all_models()
         except Exception as training_error:
             logger.error(f"Model training failed: {training_error}")
             return Response({
@@ -488,7 +524,6 @@ def get_ai_insights(request):
             'recent_activity': [
                 {
                     'case_number': profile.related_case.case_number,
-                    'criminal_type': profile.ai_analysis_data.get('criminal_type', 'UNKNOWN'),
                     'threat_level': profile.threat_level,
                     'confidence': profile.ai_confidence
                 }

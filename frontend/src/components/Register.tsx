@@ -16,7 +16,7 @@ const Register: React.FC<RegisterProps> = ({ onBack, onRegisterSuccess, onLoginI
     last_name: '',
     password: '',
     confirmPassword: '',
-    role: 'INVESTIGATOR' // ✅ default role
+    role: 'INVESTIGATOR' as 'INVESTIGATOR' | 'ADMIN' | 'ANALYST' // ✅ explicitly type the role
   });
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -46,7 +46,7 @@ const Register: React.FC<RegisterProps> = ({ onBack, onRegisterSuccess, onLoginI
         last_name: formData.last_name,
         email: formData.email,
         password: formData.password,
-        role: formData.role,   // 🔥 added to match CreateUserRequest
+        role: formData.role,   // ✅ now properly typed
       });
 
       setError('Registration successful! Please login with your credentials.');
@@ -80,11 +80,19 @@ const Register: React.FC<RegisterProps> = ({ onBack, onRegisterSuccess, onLoginI
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    });
+    const { name, value } = e.target;
+    setFormData(prev => ({
+      ...prev,
+      [name]: name === 'role' ? value as 'INVESTIGATOR' | 'ADMIN' | 'ANALYST' : value
+    }));
   };
+
+  // Filter available roles based on your actual API expectations
+  const availableRoles = [
+    { value: 'INVESTIGATOR', label: 'Investigator' },
+    { value: 'ANALYST', label: 'Analyst' },
+    { value: 'ADMIN', label: 'System Administrator' }
+  ];
 
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
@@ -192,11 +200,11 @@ const Register: React.FC<RegisterProps> = ({ onBack, onRegisterSuccess, onLoginI
                 onChange={handleChange}
                 className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
               >
-                <option value="INVESTIGATOR">Investigator</option>
-                <option value="ANALYST">Analyst</option>
-                <option value="FORENSIC">Forensic Expert</option>
-                <option value="SUPERVISOR">Supervisor</option>
-                <option value="ADMIN">System Administrator</option>
+                {availableRoles.map(role => (
+                  <option key={role.value} value={role.value}>
+                    {role.label}
+                  </option>
+                ))}
               </select>
             </div>
 

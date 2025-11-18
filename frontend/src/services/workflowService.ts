@@ -12,7 +12,6 @@ export interface WorkflowAction {
 export interface CaseAssignment {
   caseId: number;
   investigatorId?: number;
-  forensicId?: number;
   analystId?: number;
 }
 
@@ -55,17 +54,6 @@ export interface ExportData {
   };
 }
 
-// Helper function for threat level colors
-const getThreatLevelColor = (level: string) => {
-  switch (level) {
-    case 'LOW': return 'bg-green-500';
-    case 'MEDIUM': return 'bg-yellow-500';
-    case 'HIGH': return 'bg-orange-500';
-    case 'CRITICAL': return 'bg-red-500';
-    default: return 'bg-gray-500';
-  }
-};
-
 // Fallback analytics data
 const getFallbackAnalytics = (timeRange: string = 'month'): AnalyticsData => ({
   caseStatusDistribution: [
@@ -99,108 +87,66 @@ const getFallbackAnalytics = (timeRange: string = 'month'): AnalyticsData => ({
 class WorkflowService {
   // ----------------- CASE MANAGEMENT -----------------
 
-  // Get cases assigned to current user
   async getMyAssignments(): Promise<Case[]> {
     try {
-      console.log('🔄 Fetching my assignments...');
       const response = await api.get('/workflow/my-assignments/');
-      console.log('✅ My assignments loaded:', response.data?.length || 0, 'cases');
       return response.data;
     } catch (error: any) {
-      console.error('❌ Failed to load assignments:', error);
+      console.error('Failed to load assignments:', error);
       return [];
     }
   }
 
-  // Get cases available for current user to work on
   async getAvailableCases(): Promise<Case[]> {
     try {
-      console.log('🔄 Fetching available cases...');
       const response = await api.get('/workflow/available-cases/');
-      console.log('✅ Available cases loaded:', response.data?.length || 0, 'cases');
       return response.data;
     } catch (error: any) {
-      console.error('❌ Failed to load available cases:', error);
+      console.error('Failed to load available cases:', error);
       return [];
     }
   }
 
-  // TEMPORARY FIX: Get ALL cases for testing (bypass role restrictions)
-  async getAllCasesForTesting(): Promise<Case[]> {
+  async assignCaseTeam(caseId: number, investigatorId?: number, analystId?: number): Promise<any> {
     try {
-      console.log('🔄 TEMPORARY: Fetching ALL cases for testing...');
-      const response = await api.get('/cases/');
-      console.log('✅ ALL cases loaded:', response.data?.length || 0, 'cases');
-      
-      // Debug: Show case details
-      if (response.data && response.data.length > 0) {
-        console.log('📋 Case details:', response.data.map((c: any) => ({
-          id: c.id,
-          case_number: c.case_number,
-          status: c.status,
-          created_by: c.created_by_name,
-          assigned_investigator: c.assigned_investigator_name,
-          assigned_forensic: c.assigned_forensic_name,
-          assigned_analyst: c.assigned_analyst_name
-        })));
-      }
-      
-      return response.data;
-    } catch (error: any) {
-      console.error('❌ Failed to load all cases:', error);
-      return [];
-    }
-  }
-
-  // Assign team members to a case
-  async assignCaseTeam(assignment: CaseAssignment): Promise<any> {
-    try {
-      console.log('🔄 Assigning team to case:', assignment);
-      const response = await api.post(`/workflow/cases/${assignment.caseId}/assign-team/`, {
-        investigator_id: assignment.investigatorId,
-        forensic_id: assignment.forensicId,
-        analyst_id: assignment.analystId
+      // FIXED: Use correct URL pattern
+      const response = await api.post(`/workflow/cases/${caseId}/assign-team/`, {
+        investigator_id: investigatorId,
+        analyst_id: analystId
       });
-      console.log('✅ Team assigned successfully');
       return response.data;
     } catch (error: any) {
-      console.error('❌ Failed to assign team:', error);
+      console.error('Failed to assign team:', error);
       throw new Error('Failed to assign team');
     }
   }
 
-  // Update case status
   async updateCaseStatus(caseId: number, status: string): Promise<any> {
     try {
-      console.log(`🔄 Updating case ${caseId} status to:`, status);
+      // FIXED: Use correct URL pattern
       const response = await api.post(`/workflow/cases/${caseId}/update-status/`, {
         status
       });
-      console.log('✅ Case status updated');
       return response.data;
     } catch (error: any) {
-      console.error('❌ Failed to update case status:', error);
+      console.error('Failed to update case status:', error);
       throw new Error('Failed to update case status');
     }
   }
 
-  // Get users by role for assignment
   async getUsersByRole(roleName: string): Promise<any[]> {
     try {
-      console.log(`🔄 Fetching users for role:`, roleName);
       const roleNameUpper = roleName.toUpperCase();
-      const response = await api.get(`/workflow/users/by-role/${roleNameUpper}/`);
-      console.log(`✅ Users for ${roleName}:`, response.data?.length || 0, 'users');
+      const response = await api.get(`/workflow/get-users-by-role/${roleNameUpper}/`);
       return response.data;
     } catch (error: any) {
-      console.error('❌ Failed to load users by role:', error);
+      console.error('Failed to load users by role:', error);
       return [];
     }
   }
 
   // ----------------- WORKFLOW ACTIONS -----------------
 
-  // Get workflow actions for a case
   getWorkflowActions(caseData: any, userRole: string): WorkflowAction[] {
     const userRoleUpper = userRole ? userRole.toUpperCase() : '';
     
@@ -208,7 +154,7 @@ class WorkflowService {
       {
         action: 'assign_team',
         label: 'Assign Team',
-        description: 'Assign investigators, forensic experts, and analysts to this case',
+        description: 'Assign investigators and analysts to this case',
         requiredRole: ['INVESTIGATOR', 'ADMIN'],
         allowedStatus: ['OPEN']
       },
@@ -223,14 +169,14 @@ class WorkflowService {
         action: 'upload_evidence',
         label: 'Upload Evidence',
         description: 'Add digital evidence to support the investigation',
-        requiredRole: ['FORENSIC_EXPERT', 'ADMIN'],
+        requiredRole: ['INVESTIGATOR', 'ADMIN', 'ANALYST'],
         allowedStatus: ['EVIDENCE_COLLECTION']
       },
       {
         action: 'ready_analysis',
         label: 'Ready for Analysis',
         description: 'Mark case as ready for criminal profiling analysis',
-        requiredRole: ['FORENSIC_EXPERT', 'ADMIN'],
+        requiredRole: ['INVESTIGATOR', 'ADMIN'],
         allowedStatus: ['EVIDENCE_COLLECTION']
       },
       {
@@ -243,7 +189,7 @@ class WorkflowService {
       {
         action: 'submit_review',
         label: 'Submit for Review',
-        description: 'Submit profile for supervisor review',
+        description: 'Submit profile for review',
         requiredRole: ['ANALYST', 'ADMIN'],
         allowedStatus: ['UNDER_ANALYSIS']
       },
@@ -251,14 +197,14 @@ class WorkflowService {
         action: 'approve_profile',
         label: 'Approve Profile',
         description: 'Approve the criminal profile and close case',
-        requiredRole: ['SUPERVISOR', 'ADMIN'],
+        requiredRole: ['ANALYST', 'ADMIN'],
         allowedStatus: ['UNDER_REVIEW']
       },
       {
         action: 'request_revision',
         label: 'Request Revision',
-        description: 'Send profile back to analyst for revisions',
-        requiredRole: ['SUPERVISOR', 'ADMIN'],
+        description: 'Send profile back for revisions',
+        requiredRole: ['ANALYST', 'ADMIN'],
         allowedStatus: ['UNDER_REVIEW']
       },
       {
@@ -283,44 +229,98 @@ class WorkflowService {
     );
   }
 
-  // Check if user can create cases
+  // Permission checks
   canCreateCases(userRole: string): boolean {
     const userRoleUpper = userRole ? userRole.toUpperCase() : '';
     return ['INVESTIGATOR', 'ADMIN'].includes(userRoleUpper);
   }
 
-  // Check if user can create profiles
   canCreateProfiles(userRole: string): boolean {
     const userRoleUpper = userRole ? userRole.toUpperCase() : '';
     return ['ANALYST', 'ADMIN'].includes(userRoleUpper);
   }
 
-  // Check if user can upload evidence
   canUploadEvidence(userRole: string): boolean {
     const userRoleUpper = userRole ? userRole.toUpperCase() : '';
-    return ['FORENSIC', 'FORENSIC_EXPERT', 'ADMIN', 'ANALYST'].includes(userRoleUpper);
+    return ['INVESTIGATOR', 'ADMIN', 'ANALYST'].includes(userRoleUpper);
   }
 
-  // Check if user can manage users
   canManageUsers(userRole: string): boolean {
     const userRoleUpper = userRole ? userRole.toUpperCase() : '';
-    return ['ADMIN', 'SUPERVISOR'].includes(userRoleUpper);
+    return ['ADMIN'].includes(userRoleUpper);
   }
 
-  // Get status description
+  canAssignTeams(userRole: string): boolean {
+    const userRoleUpper = userRole ? userRole.toUpperCase() : '';
+    return ['INVESTIGATOR', 'ADMIN'].includes(userRoleUpper);
+  }
+
+  canReviewCases(userRole: string): boolean {
+    const userRoleUpper = userRole ? userRole.toUpperCase() : '';
+    return ['ANALYST', 'ADMIN'].includes(userRoleUpper);
+  }
+
+  // Role capabilities
+  getRoleCapabilities(userRole: string) {
+    const userRoleUpper = userRole ? userRole.toUpperCase() : '';
+    
+    switch (userRoleUpper) {
+      case 'INVESTIGATOR':
+        return {
+          canCreateCases: true,
+          canUploadEvidence: true,
+          canCreateProfiles: false,
+          canManageUsers: false,
+          canAssignTeams: true,
+          canReviewCases: false,
+          canExportReports: true
+        };
+      case 'ANALYST':
+        return {
+          canCreateCases: false,
+          canUploadEvidence: true,
+          canCreateProfiles: true,
+          canManageUsers: false,
+          canAssignTeams: false,
+          canReviewCases: true,
+          canExportReports: true
+        };
+      case 'ADMIN':
+        return {
+          canCreateCases: true,
+          canUploadEvidence: true,
+          canCreateProfiles: true,
+          canManageUsers: true,
+          canAssignTeams: true,
+          canReviewCases: true,
+          canExportReports: true
+        };
+      default:
+        return {
+          canCreateCases: false,
+          canUploadEvidence: false,
+          canCreateProfiles: false,
+          canManageUsers: false,
+          canAssignTeams: false,
+          canReviewCases: false,
+          canExportReports: false
+        };
+    }
+  }
+
+  // UI helpers
   getStatusDescription(status: string): string {
     const descriptions: { [key: string]: string } = {
       'OPEN': 'Case created, needs team assignment',
-      'EVIDENCE_COLLECTION': 'Forensic experts collecting evidence',
+      'EVIDENCE_COLLECTION': 'Investigators collecting evidence',
       'READY_FOR_ANALYSIS': 'Evidence ready for profiling',
       'UNDER_ANALYSIS': 'Analyst creating criminal profile',
-      'UNDER_REVIEW': 'Supervisor reviewing profile',
+      'UNDER_REVIEW': 'Profile under review',
       'CLOSED': 'Case completed'
     };
     return descriptions[status] || status;
   }
 
-  // Get status color for UI
   getStatusColor(status: string): string {
     const colors: { [key: string]: string } = {
       'OPEN': 'bg-yellow-100 text-yellow-800',
@@ -333,14 +333,12 @@ class WorkflowService {
     return colors[status] || 'bg-gray-100 text-gray-800';
   }
 
-  // Get confidence color for AI analysis
   getConfidenceColor(confidence: number): string {
     if (confidence >= 0.8) return 'bg-green-100 text-green-800';
     if (confidence >= 0.6) return 'bg-yellow-100 text-yellow-800';
     return 'bg-red-100 text-red-800';
   }
 
-  // Format confidence for display
   formatConfidence(confidence: number): string {
     return `${Math.round(confidence * 100)}% confidence`;
   }
@@ -349,52 +347,37 @@ class WorkflowService {
 
   async getAnalytics(timeRange: string = 'month'): Promise<AnalyticsData> {
     try {
-      console.log('🔄 Fetching analytics...');
       const response = await api.get(`/analytics/dashboard/${timeRange}/`);
-      console.log('✅ Analytics loaded');
-      
-      // Transform the backend response to match frontend expectations
       const backendData = response.data;
       
       return {
-        caseStatusDistribution: backendData.breakdowns?.case_status?.map((item: any) => ({
-          status: item.status,
-          count: item.count,
-          percentage: Math.round((item.count / backendData.summary?.total_cases) * 100) || 0
-        })) || [],
-        threatLevelBreakdown: backendData.breakdowns?.threat_level?.map((item: any) => ({
-          level: item.threat_level,
-          count: item.count,
-          color: getThreatLevelColor(item.threat_level)
-        })) || [],
-        monthlyTrends: [],
-        teamPerformance: [],
-        aiAccuracy: [],
+        caseStatusDistribution: backendData.breakdowns?.case_status || [],
+        threatLevelBreakdown: backendData.breakdowns?.threat_level || [],
+        monthlyTrends: backendData.monthlyTrends || [],
+        teamPerformance: backendData.teamPerformance || [],
+        aiAccuracy: backendData.aiAccuracy || [],
         totalCases: backendData.summary?.total_cases || 0,
         totalEvidence: backendData.summary?.total_evidence || 0,
         totalProfiles: backendData.summary?.total_profiles || 0,
-        timeRange,
-        aiPerformance: {
+        timeRange: backendData.period || timeRange,
+        aiPerformance: backendData.aiPerformance || {
           averageConfidence: 0.75,
           accuracyRate: 0.78,
           highConfidenceProfiles: 0
         }
       };
     } catch (error: any) {
-      console.error('❌ Failed to load analytics:', error);
+      console.error('Failed to load analytics:', error);
       return getFallbackAnalytics(timeRange);
     }
   }
 
-  // ADD THIS METHOD: Get user-specific stats for dashboard
   async getMyStats(): Promise<any> {
     try {
-      console.log('🔄 Fetching user stats...');
       const response = await api.get('/analytics/my-stats/');
-      console.log('✅ User stats loaded');
       return response.data;
     } catch (error: any) {
-      console.error('❌ Failed to load user stats:', error);
+      console.error('Failed to load user stats:', error);
       return {
         my_cases: 0,
         my_evidence: 0,
@@ -414,6 +397,26 @@ class WorkflowService {
     } catch (error: any) {
       console.error('Failed to load export data:', error);
       throw new Error('Export data unavailable');
+    }
+  }
+
+  async generatePDFReport(): Promise<any> {
+    try {
+      const response = await api.post('/export/pdf/analytics/');
+      return response.data;
+    } catch (error: any) {
+      console.error('Failed to generate PDF report:', error);
+      throw new Error('PDF generation failed');
+    }
+  }
+
+  async generateCasePDF(caseId: number): Promise<any> {
+    try {
+      const response = await api.post(`/export/pdf/case/${caseId}/`);
+      return response.data;
+    } catch (error: any) {
+      console.error('Failed to generate case PDF:', error);
+      throw new Error('Case PDF generation failed');
     }
   }
 }

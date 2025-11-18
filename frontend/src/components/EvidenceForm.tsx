@@ -50,8 +50,9 @@ const EvidenceForm: React.FC<EvidenceFormProps> = ({ onSave, onCancel }) => {
 
   const currentUser = authAPI.getCurrentUser();
   
+  // FIXED: Updated permission check to use 3-role system
   const canUploadEvidence = currentUser?.role && 
-    ['FORENSIC', 'FORENSIC_EXPERT', 'ANALYST', 'ADMIN'].includes(currentUser.role);
+    ['INVESTIGATOR', 'ANALYST', 'ADMIN'].includes(currentUser.role);
 
   const selectedEvidenceType = EVIDENCE_TYPES.find(type => type.value === formData.type);
   const isAICapable = selectedEvidenceType?.aiCapable || false;
@@ -208,10 +209,12 @@ const EvidenceForm: React.FC<EvidenceFormProps> = ({ onSave, onCancel }) => {
       }
 
       console.log('📤 Uploading enhanced evidence for case:', formData.related_case);
+      console.log('👤 Uploading as user role:', currentUser?.role);
       await evidenceAPI.create(formDataToSend);
       onSave();
     } catch (err: any) {
       console.error('Evidence upload error:', err);
+      console.error('Error details:', err.response?.data);
       setError(
         err.response?.data?.error ||
         err.response?.data?.detail || 
@@ -279,7 +282,8 @@ const EvidenceForm: React.FC<EvidenceFormProps> = ({ onSave, onCancel }) => {
               Permission Required
             </h3>
             <p className="text-gray-600 mb-4">
-              Only Forensic Experts, Analysts, and Administrators can upload evidence.
+              {/* FIXED: Updated permission message */}
+              Only Investigators, Analysts, and Administrators can upload evidence.
             </p>
             <p className="text-sm text-gray-500 mb-4">
               Your role: <strong>{currentUser?.role || 'Unknown'}</strong>
@@ -305,6 +309,10 @@ const EvidenceForm: React.FC<EvidenceFormProps> = ({ onSave, onCancel }) => {
             <h3 className="text-xl font-semibold text-gray-900">Upload Enhanced Evidence</h3>
             <p className="text-sm text-gray-500 mt-1">
               Add digital evidence with AI-powered analysis for better profiling
+            </p>
+            {/* FIXED: Show user role in header for debugging */}
+            <p className="text-xs text-blue-600 mt-1">
+              Uploading as: <strong>{currentUser?.role}</strong>
             </p>
           </div>
           <button 

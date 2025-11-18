@@ -4,7 +4,7 @@ export interface User {
   email: string;
   first_name: string;
   last_name: string;
-  role: string;
+  role: 'INVESTIGATOR' | 'ANALYST' | 'ADMIN'; // Updated to 3 roles
   groups: string[];
   is_active: boolean;
   last_login?: string;
@@ -23,7 +23,7 @@ export interface CreateUserRequest {
   email: string;
   first_name: string;
   last_name: string;
-  role: string;
+  role: 'INVESTIGATOR' | 'ANALYST' | 'ADMIN'; // Updated to 3 roles
   password: string;
   groups?: string[];
   is_active?: boolean;
@@ -34,14 +34,14 @@ export interface UpdateUserRequest {
   email?: string;
   first_name?: string;
   last_name?: string;
-  role?: string;
+  role?: 'INVESTIGATOR' | 'ANALYST' | 'ADMIN'; // Updated to 3 roles
   groups?: string[];
   is_active?: boolean;
   password?: string;
 }
 
 export interface UserFilters {
-  role?: string;
+  role?: 'INVESTIGATOR' | 'ANALYST' | 'ADMIN' | 'all'; // Updated to 3 roles
   is_active?: boolean;
   search?: string;
   department?: string;
@@ -68,3 +68,28 @@ export interface ChangePasswordRequest {
   new_password: string;
   confirm_password?: string;
 }
+
+// Role permission types
+export interface RolePermissions {
+  canCreateCases: boolean;
+  canUploadEvidence: boolean;
+  canCreateProfiles: boolean;
+  canManageUsers: boolean;
+  canAssignTeams: boolean;
+  canReviewCases: boolean;
+  canExportReports: boolean;
+}
+
+// Role display names
+export const ROLE_DISPLAY_NAMES = {
+  INVESTIGATOR: 'Investigator',
+  ANALYST: 'Analyst', 
+  ADMIN: 'Admin'
+} as const;
+
+// Role descriptions
+export const ROLE_DESCRIPTIONS = {
+  INVESTIGATOR: 'Case management, evidence collection, and investigation',
+  ANALYST: 'Criminal profiling, analysis, and case supervision',
+  ADMIN: 'System administration and user management'
+} as const;

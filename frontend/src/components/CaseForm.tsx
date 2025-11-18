@@ -5,9 +5,8 @@ import {
   CheckCircle, AlertCircle, TrendingUp, BarChart3, Cpu
 } from 'lucide-react';
 import { Case, User } from '../types';
-import { casesAPI, authAPI, usersAPI } from '../services/api';
+import { casesAPI, authAPI } from '../services/api';
 import { workflowService } from '../services/workflowService';
-import { aiService } from '../services/aiService';
 
 interface CaseFormProps {
   caseData?: Case;
@@ -93,16 +92,33 @@ const CaseForm: React.FC<CaseFormProps> = ({ caseData, onSave, onCancel }) => {
         incident_date: new Date().toISOString().split('T')[0], // Default value for extended field
       });
     }
-    loadAvailableUsers();
+    // FIXED: Removed automatic users loading to prevent 403 errors
   }, [caseData]);
 
+  // FIXED: Only load users when needed and using workflow service
   const loadAvailableUsers = async () => {
     try {
-      const usersResponse = await usersAPI.getAll();
-      const usersArray = Array.isArray(usersResponse) ? usersResponse : usersResponse?.results || [];
-      setAvailableUsers(usersArray);
+      console.log('🔄 Loading available users for team assignment...');
+      
+      // Use workflow service instead of direct users API to avoid permission issues
+      const investigators = await workflowService.getUsersByRole('INVESTIGATOR');
+      const analysts = await workflowService.getUsersByRole('ANALYST');
+      
+      // Combine both roles for team assignment
+      const allUsers = [...investigators, ...analysts];
+      setAvailableUsers(allUsers);
+      
+      console.log(`✅ Loaded ${allUsers.length} users for team assignment`);
     } catch (error) {
       console.error('Failed to load users:', error);
+      // Don't show error to user since this is optional functionality
+    }
+  };
+
+  // Load users only when team search is activated
+  const handleTeamSearchFocus = () => {
+    if (availableUsers.length === 0) {
+      loadAvailableUsers();
     }
   };
 
@@ -170,7 +186,7 @@ const CaseForm: React.FC<CaseFormProps> = ({ caseData, onSave, onCancel }) => {
     const mockAnalysis = {
       suggested_category: suggestedCategory,
       risk_assessment: riskAssessment,
-      recommended_team: ['FORENSIC_EXPERT', 'ANALYST'],
+      recommended_team: ['INVESTIGATOR', 'ANALYST'], // FIXED: Updated roles
       estimated_timeline: timeline,
       key_considerations: [
         'Immediate evidence preservation needed',
@@ -660,7 +676,7 @@ const CaseForm: React.FC<CaseFormProps> = ({ caseData, onSave, onCancel }) => {
             </div>
           </div>
 
-          {/* Section 3: Team Assignment */}
+          {/* Section 3: Team Assignment (Optional Feature) */}
           <div className="space-y-4">
             <h4 className="text-lg font-semibold text-gray-900 border-b pb-2 flex items-center">
               <Users className="h-5 w-5 mr-2" />
@@ -673,7 +689,7 @@ const CaseForm: React.FC<CaseFormProps> = ({ caseData, onSave, onCancel }) => {
             <div className="bg-gray-50 p-4 rounded-lg">
               <div className="mb-4">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Add Team Members
+                  Add Team Members (Optional)
                 </label>
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
@@ -681,6 +697,7 @@ const CaseForm: React.FC<CaseFormProps> = ({ caseData, onSave, onCancel }) => {
                     type="text"
                     value={teamSearch}
                     onChange={(e) => setTeamSearch(e.target.value)}
+                    onFocus={handleTeamSearchFocus}
                     placeholder="Search users by name, email, or role..."
                     className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   />
@@ -728,7 +745,7 @@ const CaseForm: React.FC<CaseFormProps> = ({ caseData, onSave, onCancel }) => {
                   ))}
                   {(!formData.assigned_team || formData.assigned_team.length === 0) && (
                     <p className="text-sm text-gray-500 text-center py-4">
-                      No team members assigned yet. Add investigators, forensic experts, and analysts.
+                      Team assignment is optional. You can assign team members later through the case management interface.
                     </p>
                   )}
                 </div>

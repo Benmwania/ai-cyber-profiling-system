@@ -16,7 +16,6 @@ const CaseAssignmentModal: React.FC<CaseAssignmentModalProps> = ({
 }) => {
   const [assignment, setAssignment] = useState({
     investigatorId: caseData.assigned_investigator?.id || '',
-    forensicId: caseData.assigned_forensic?.id || '',
     analystId: caseData.assigned_analyst?.id || ''
   });
   const [usersByRole, setUsersByRole] = useState<{[key: string]: UserType[]}>({});
@@ -30,7 +29,8 @@ const CaseAssignmentModal: React.FC<CaseAssignmentModalProps> = ({
 
   const loadUsersByRole = async () => {
     try {
-      const roles = ['Investigator', 'Forensic Expert', 'Analyst'];
+      // FIXED: Use only 3 roles - INVESTIGATOR, ANALYST, ADMIN
+      const roles = ['INVESTIGATOR', 'ANALYST'];
       const usersData: {[key: string]: UserType[]} = {};
       
       for (const role of roles) {
@@ -51,12 +51,12 @@ const CaseAssignmentModal: React.FC<CaseAssignmentModalProps> = ({
     setError('');
 
     try {
-      await workflowService.assignCaseTeam({
-        caseId: caseData.id,
-        investigatorId: assignment.investigatorId ? parseInt(assignment.investigatorId) : undefined,
-        forensicId: assignment.forensicId ? parseInt(assignment.forensicId) : undefined,
-        analystId: assignment.analystId ? parseInt(assignment.analystId) : undefined
-      });
+      // FIXED: Use new method signature with separate parameters
+      await workflowService.assignCaseTeam(
+        caseData.id,
+        assignment.investigatorId ? parseInt(assignment.investigatorId) : undefined,
+        assignment.analystId ? parseInt(assignment.analystId) : undefined
+      );
       
       onSave(assignment);
     } catch (err: any) {
@@ -124,31 +124,15 @@ const CaseAssignmentModal: React.FC<CaseAssignmentModalProps> = ({
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="">Select Investigator</option>
-              {usersByRole['Investigator']?.map((user) => (
+              {usersByRole['INVESTIGATOR']?.map((user) => (
                 <option key={user.id} value={user.id}>
                   {user.first_name} {user.last_name} ({user.username})
                 </option>
               ))}
             </select>
-          </div>
-
-          {/* Forensic Expert Assignment */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Forensic Expert
-            </label>
-            <select
-              value={assignment.forensicId}
-              onChange={(e) => handleChange('forensic', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="">Select Forensic Expert</option>
-              {usersByRole['Forensic Expert']?.map((user) => (
-                <option key={user.id} value={user.id}>
-                  {user.first_name} {user.last_name} ({user.username})
-                </option>
-              ))}
-            </select>
+            <p className="text-xs text-gray-500 mt-1">
+              Investigators handle evidence collection and case management
+            </p>
           </div>
 
           {/* Analyst Assignment */}
@@ -162,12 +146,15 @@ const CaseAssignmentModal: React.FC<CaseAssignmentModalProps> = ({
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="">Select Analyst</option>
-              {usersByRole['Analyst']?.map((user) => (
+              {usersByRole['ANALYST']?.map((user) => (
                 <option key={user.id} value={user.id}>
                   {user.first_name} {user.last_name} ({user.username})
                 </option>
               ))}
             </select>
+            <p className="text-xs text-gray-500 mt-1">
+              Analysts handle criminal profiling and advanced analysis
+            </p>
           </div>
 
           {/* Current Status */}
@@ -178,7 +165,7 @@ const CaseAssignmentModal: React.FC<CaseAssignmentModalProps> = ({
             </p>
             {assignment.investigatorId && (
               <p className="text-sm text-green-600 mt-2">
-                ✓ Assigning an investigator will move the case to "ASSIGNED" status
+                ✓ Assigning an investigator will move the case to "EVIDENCE_COLLECTION" status
               </p>
             )}
           </div>

@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 # -------------------------
-# Helper Functions
+# Helper Functions - UPDATED FOR 3 ROLES
 # -------------------------
 def get_user_role(user):
     """Get user's role from their groups"""
@@ -31,13 +31,12 @@ def can_user_access_case(user, case):
     """Check if user can access this case"""
     user_role = get_user_role(user)
     
-    # Admin and Supervisor can access all cases
-    if user_role in ['ADMIN', 'SUPERVISOR']:
+    # Admin can access all cases
+    if user_role == 'ADMIN':
         return True
     
     # Check if user is assigned to the case or created it
     return (user == case.assigned_investigator or 
-            user == case.assigned_forensic or 
             user == case.assigned_analyst or
             user == case.created_by)
 
@@ -51,14 +50,13 @@ def my_assignments(request):
     user = request.user
     user_role = get_user_role(user)
     
-    if user_role in ['ADMIN', 'SUPERVISOR']:
-        # Admin/Supervisor can see all cases
+    if user_role == 'ADMIN':
+        # Admin can see all cases
         cases = Case.objects.all().order_by('-created_at')
     else:
         # Regular users only see cases they're involved with
         cases = Case.objects.filter(
             Q(assigned_investigator=user) |
-            Q(assigned_forensic=user) |
             Q(assigned_analyst=user) |
             Q(created_by=user)
         ).distinct().order_by('-created_at')
@@ -76,18 +74,21 @@ def available_cases(request):
     user_role = get_user_role(user)
 
     if user_role == 'INVESTIGATOR':
-        # Investigators see OPEN cases
+        # Investigators see OPEN cases and their assigned cases
         cases = Case.objects.filter(
             Q(status='OPEN') |
             Q(assigned_investigator=user) |
             Q(created_by=user)
         ).distinct()
-    elif user_role in ['FORENSIC_EXPERT', 'FORENSIC']:
-        cases = Case.objects.all()
     elif user_role == 'ANALYST':
-        # Analysts see READY_FOR_ANALYSIS cases
-        cases = Case.objects.filter(status='READY_FOR_ANALYSIS')
-    elif user_role in ['SUPERVISOR', 'ADMIN']:
+        # Analysts see READY_FOR_ANALYSIS cases and their assigned cases
+        cases = Case.objects.filter(
+            Q(status='READY_FOR_ANALYSIS') |
+            Q(assigned_analyst=user) |
+            Q(created_by=user)
+        ).distinct()
+    elif user_role == 'ADMIN':
+        # Admin sees all cases
         cases = Case.objects.all()
     else:
         cases = Case.objects.none()
@@ -106,36 +107,29 @@ def assign_case_team(request, case_id):
         user = request.user
         user_role = get_user_role(user)
 
-        # Only Admin, Supervisor, or assigned investigator can assign team
-        if not (user_role in ['ADMIN', 'SUPERVISOR'] or user == case.assigned_investigator):
+        # Only Admin or assigned investigator can assign team
+        if not (user_role == 'ADMIN' or user == case.assigned_investigator):
             return Response({'error': 'Permission denied'}, status=status.HTTP_403_FORBIDDEN)
 
         investigator_id = request.data.get('investigator_id')
-        forensic_id = request.data.get('forensic_id')
         analyst_id = request.data.get('analyst_id')
 
         if investigator_id:
             try:
                 investigator = get_user_model().objects.get(id=investigator_id)
+                # FIXED: Check for INVESTIGATOR role (includes forensic expert capabilities)
                 if investigator.groups.filter(name='INVESTIGATOR').exists():
                     case.assigned_investigator = investigator
-                    # FIXED: Remove ASSIGNED status since it doesn't exist in your model
+                    # Move directly to evidence collection when investigator assigned
                     if case.status == 'OPEN':
-                        case.status = 'EVIDENCE_COLLECTION'  # Move directly to evidence collection
+                        case.status = 'EVIDENCE_COLLECTION'
             except get_user_model().DoesNotExist:
                 return Response({'error': 'Investigator not found'}, status=status.HTTP_404_NOT_FOUND)
-
-        if forensic_id:
-            try:
-                forensic = get_user_model().objects.get(id=forensic_id)
-                if forensic.groups.filter(name__in=['FORENSIC_EXPERT', 'FORENSIC']).exists():
-                    case.assigned_forensic = forensic
-            except get_user_model().DoesNotExist:
-                return Response({'error': 'Forensic expert not found'}, status=status.HTTP_404_NOT_FOUND)
 
         if analyst_id:
             try:
                 analyst = get_user_model().objects.get(id=analyst_id)
+                # FIXED: Check for ANALYST role
                 if analyst.groups.filter(name='ANALYST').exists():
                     case.assigned_analyst = analyst
             except get_user_model().DoesNotExist:
@@ -164,7 +158,7 @@ def update_case_status(request, case_id):
         if not can_user_access_case(user, case):
             return Response({'error': 'Access denied to this case'}, status=status.HTTP_403_FORBIDDEN)
 
-        # FIXED: Updated valid transitions to match your Case model statuses
+        # Valid status transitions
         valid_transitions = {
             'OPEN': ['EVIDENCE_COLLECTION'],
             'EVIDENCE_COLLECTION': ['READY_FOR_ANALYSIS'],
@@ -177,20 +171,21 @@ def update_case_status(request, case_id):
             return Response({'error': 'Invalid status transition'}, status=status.HTTP_400_BAD_REQUEST)
 
         # Check role-based permissions for status changes
-        if new_status == 'EVIDENCE_COLLECTION' and not (user == case.assigned_investigator or user_role in ['ADMIN', 'SUPERVISOR']):
+        # FIXED: INVESTIGATOR role can perform evidence collection tasks
+        if new_status == 'EVIDENCE_COLLECTION' and not (user == case.assigned_investigator or user_role == 'ADMIN'):
             return Response({'error': 'Only assigned investigator can start evidence collection'}, status=status.HTTP_403_FORBIDDEN)
 
-        if new_status == 'READY_FOR_ANALYSIS' and not (user == case.assigned_forensic or user_role in ['ADMIN', 'SUPERVISOR']):
-            return Response({'error': 'Only assigned forensic expert can mark ready for analysis'}, status=status.HTTP_403_FORBIDDEN)
+        if new_status == 'READY_FOR_ANALYSIS' and not (user == case.assigned_investigator or user_role == 'ADMIN'):
+            return Response({'error': 'Only assigned investigator can mark ready for analysis'}, status=status.HTTP_403_FORBIDDEN)
 
-        if new_status == 'UNDER_ANALYSIS' and not (user == case.assigned_analyst or user_role in ['ADMIN', 'SUPERVISOR']):
+        if new_status == 'UNDER_ANALYSIS' and not (user == case.assigned_analyst or user_role == 'ADMIN'):
             return Response({'error': 'Only assigned analyst can start analysis'}, status=status.HTTP_403_FORBIDDEN)
 
-        if new_status == 'UNDER_REVIEW' and not (user == case.assigned_analyst or user_role in ['ADMIN', 'SUPERVISOR']):
+        if new_status == 'UNDER_REVIEW' and not (user == case.assigned_analyst or user_role == 'ADMIN'):
             return Response({'error': 'Only assigned analyst can submit for review'}, status=status.HTTP_403_FORBIDDEN)
 
-        if new_status == 'CLOSED' and user_role not in ['SUPERVISOR', 'ADMIN']:
-            return Response({'error': 'Only supervisors can close cases'}, status=status.HTTP_403_FORBIDDEN)
+        if new_status == 'CLOSED' and user_role != 'ADMIN':
+            return Response({'error': 'Only admin can close cases'}, status=status.HTTP_403_FORBIDDEN)
 
         case.status = new_status
         if new_status == 'CLOSED':
@@ -206,17 +201,57 @@ def update_case_status(request, case_id):
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
-def get_users_by_role(request, role_name):
-    """Get users by role for assignment"""
+def get_users_by_role(request, role):
+    """
+    Get users by role for assignment
+    FIXED: Returns array directly for frontend compatibility
+    """
     try:
-        # Convert role name to uppercase to match your permission system
-        role_name_upper = role_name.upper()
-        group = Group.objects.get(name=role_name_upper)
-        users = get_user_model().objects.filter(groups=group, is_active=True)
-        from .serializers import UserSerializer
-        return Response(UserSerializer(users, many=True).data)
+        # Convert role to uppercase to match your permission system
+        role_upper = role.upper()
+        
+        # Validate role - only allow 3 roles
+        valid_roles = ['INVESTIGATOR', 'ANALYST', 'ADMIN']
+        if role_upper not in valid_roles:
+            return Response(
+                {'error': f'Invalid role. Must be one of: {", ".join(valid_roles)}'}, 
+                status=status.HTTP_400_BAD_REQUEST
+            )
+            
+        # Get users with this role
+        group = Group.objects.get(name=role_upper)
+        users = get_user_model().objects.filter(
+            groups=group, 
+            is_active=True
+        ).order_by('first_name', 'last_name')
+        
+        # Return simplified user data for frontend dropdowns
+        user_data = []
+        for user in users:
+            user_data.append({
+                'id': user.id,
+                'username': user.username,
+                'email': user.email,
+                'first_name': user.first_name or '',
+                'last_name': user.last_name or '',
+                'full_name': f"{user.first_name or ''} {user.last_name or ''}".strip() or user.username,
+                'role': role_upper
+            })
+        
+        # FIXED: Return just the array instead of an object
+        return Response(user_data)
+        
     except Group.DoesNotExist:
-        return Response({'error': 'Role not found'}, status=status.HTTP_404_NOT_FOUND)
+        return Response(
+            {'error': f'Role "{role}" not found. Available roles: INVESTIGATOR, ANALYST, ADMIN'}, 
+            status=status.HTTP_404_NOT_FOUND
+        )
+    except Exception as e:
+        logger.error(f"Error in get_users_by_role: {str(e)}")
+        return Response(
+            {'error': f'Failed to get users by role: {str(e)}'}, 
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
 
 
 # ---------------- ANALYTICS & EXPORT ---------------- #
@@ -240,8 +275,8 @@ def get_analytics_dashboard(request, time_range='month'):
         user = request.user
         user_role = get_user_role(user)
 
-        # Base querysets - apply user filters if not admin/supervisor
-        if user_role in ['ADMIN', 'SUPERVISOR']:
+        # Base querysets - apply user filters if not admin
+        if user_role == 'ADMIN':
             cases_qs = Case.objects.all()
             evidence_qs = Evidence.objects.all()
             profiles_qs = CriminalProfile.objects.all()
@@ -249,7 +284,6 @@ def get_analytics_dashboard(request, time_range='month'):
             # Regular users only see their own data
             cases_qs = Case.objects.filter(
                 Q(assigned_investigator=user) |
-                Q(assigned_forensic=user) |
                 Q(assigned_analyst=user) |
                 Q(created_by=user)
             )
@@ -317,14 +351,13 @@ def get_analytics_dashboard(request, time_range='month'):
 
         monthly_trends.reverse()
 
-        # Team Performance (only for admin/supervisor)
+        # Team Performance (only for admin)
         team_data = []
-        if user_role in ['ADMIN', 'SUPERVISOR']:
+        if user_role == 'ADMIN':
             try:
-                # Try multiple possible field name combinations for relationships
-                # This is a safer approach that tries different possible related_name values
+                # FIXED: Get active users from INVESTIGATOR and ANALYST groups only
                 team_users = get_user_model().objects.filter(
-                    groups__name__in=['INVESTIGATOR', 'ANALYST', 'FORENSIC_EXPERT', 'FORENSIC'],
+                    groups__name__in=['INVESTIGATOR', 'ANALYST'],
                     is_active=True
                 )[:5]  # Limit to 5 users for performance
 
@@ -494,15 +527,14 @@ def get_export_data(request, export_type='pdf'):
         user = request.user
         user_role = get_user_role(user)
 
-        # Apply user filters if not admin/supervisor
-        if user_role in ['ADMIN', 'SUPERVISOR']:
+        # Apply user filters if not admin
+        if user_role == 'ADMIN':
             cases_qs = Case.objects.all()
             evidence_qs = Evidence.objects.all()
             profiles_qs = CriminalProfile.objects.all()
         else:
             cases_qs = Case.objects.filter(
                 Q(assigned_investigator=user) |
-                Q(assigned_forensic=user) |
                 Q(assigned_analyst=user) |
                 Q(created_by=user)
             )
